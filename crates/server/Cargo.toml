@@ -1,0 +1,20 @@
+[package]
+name = "tmuxlive-server"
+description = "Servidor TmuxLive: expõe o tmux da VPS via API autenticada"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tmuxlive-proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+futures-util.workspace = true
+axum = { version = "0.8", features = ["ws"] }
+portable-pty = "0.9"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

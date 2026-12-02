@@ -37,7 +37,6 @@ struct Args {
     /// Binário do tmux.
     #[arg(long, env = "TMUXLIVE_TMUX_BIN", default_value = "tmux")]
     tmux_bin: String,
-
 }
 
 #[derive(Clone)]
@@ -86,14 +85,19 @@ async fn main() -> anyhow::Result<()> {
     }
 
     tmux.ensure_exit_guard(true).await;
-    let state = AppState { tmux, token: token.into() };
+    let state = AppState {
+        tmux,
+        token: token.into(),
+    };
 
     let app = Router::new().merge(api::router(state.clone())).with_state(state);
 
     let listener = tokio::net::TcpListener::bind(args.bind).await?;
     tracing::info!("tmuxlive-server ouvindo em http://{}", args.bind);
     if !args.bind.ip().is_loopback() {
-        tracing::warn!("escutando em interface pública: use HTTPS (proxy reverso) para não trafegar o token em texto puro");
+        tracing::warn!(
+            "escutando em interface pública: use HTTPS (proxy reverso) para não trafegar o token em texto puro"
+        );
     }
 
     axum::serve(listener, app).await?;

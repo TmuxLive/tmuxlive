@@ -30,7 +30,13 @@ impl IntoResponse for ApiError {
             TmuxError::Command(_) => StatusCode::UNPROCESSABLE_ENTITY,
             TmuxError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        (status, Json(ErrorBody { error: self.0.to_string() })).into_response()
+        (
+            status,
+            Json(ErrorBody {
+                error: self.0.to_string(),
+            }),
+        )
+            .into_response()
     }
 }
 
@@ -49,9 +55,15 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/info", get(info))
         .route("/api/tree", get(tree))
         .route("/api/sessions", get(list_sessions).post(create_session))
-        .route("/api/sessions/{sid}", axum::routing::patch(rename_session).delete(kill_session))
+        .route(
+            "/api/sessions/{sid}",
+            axum::routing::patch(rename_session).delete(kill_session),
+        )
         .route("/api/sessions/{sid}/windows", get(list_windows).post(create_window))
-        .route("/api/windows/{wid}", axum::routing::patch(rename_window).delete(kill_window))
+        .route(
+            "/api/windows/{wid}",
+            axum::routing::patch(rename_window).delete(kill_window),
+        )
         .route("/api/windows/{wid}/select", post(select_window))
         .route("/api/windows/{wid}/panes", get(list_panes))
         .route("/api/panes/{pid}", axum::routing::delete(kill_pane))
@@ -67,8 +79,15 @@ pub fn router(state: AppState) -> Router<AppState> {
 // ---------- Geral ----------
 
 async fn info(State(st): State<AppState>) -> ApiResult {
-    let version = st.tmux.version().await.unwrap_or_else(|e| format!("indisponível ({e})"));
-    ok(Info { tmux: version, server: env!("CARGO_PKG_VERSION").into() })
+    let version = st
+        .tmux
+        .version()
+        .await
+        .unwrap_or_else(|e| format!("indisponível ({e})"));
+    ok(Info {
+        tmux: version,
+        server: env!("CARGO_PKG_VERSION").into(),
+    })
 }
 
 async fn tree(State(st): State<AppState>) -> ApiResult {
@@ -82,7 +101,10 @@ async fn list_sessions(State(st): State<AppState>) -> ApiResult {
 }
 
 async fn create_session(State(st): State<AppState>, Json(b): Json<NewSession>) -> ApiResult {
-    let id = st.tmux.new_session(b.name.trim(), b.cwd.as_deref(), b.command.as_deref()).await?;
+    let id = st
+        .tmux
+        .new_session(b.name.trim(), b.cwd.as_deref(), b.command.as_deref())
+        .await?;
     Ok((StatusCode::CREATED, Json(Created { id })).into_response())
 }
 
@@ -104,7 +126,10 @@ async fn list_windows(State(st): State<AppState>, Path(sid): Path<u32>) -> ApiRe
 
 async fn create_window(State(st): State<AppState>, Path(sid): Path<u32>, Json(b): Json<NewWindow>) -> ApiResult {
     let name = b.name.as_deref().map(str::trim).filter(|n| !n.is_empty());
-    let id = st.tmux.new_window(sid, name, b.cwd.as_deref(), b.command.as_deref()).await?;
+    let id = st
+        .tmux
+        .new_window(sid, name, b.cwd.as_deref(), b.command.as_deref())
+        .await?;
     Ok((StatusCode::CREATED, Json(Created { id })).into_response())
 }
 
@@ -137,7 +162,10 @@ async fn list_panes(State(st): State<AppState>, Path(wid): Path<u32>) -> ApiResu
 }
 
 async fn split_pane(State(st): State<AppState>, Path(pid): Path<u32>, Json(b): Json<Split>) -> ApiResult {
-    let id = st.tmux.split_pane(pid, b.horizontal, b.cwd.as_deref(), b.command.as_deref()).await?;
+    let id = st
+        .tmux
+        .split_pane(pid, b.horizontal, b.cwd.as_deref(), b.command.as_deref())
+        .await?;
     Ok((StatusCode::CREATED, Json(Created { id })).into_response())
 }
 

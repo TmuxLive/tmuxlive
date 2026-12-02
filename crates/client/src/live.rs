@@ -61,7 +61,10 @@ impl Live {
             let ws = match attach::connect(&client, sid, cols, rows).await {
                 Ok(ws) => ws,
                 Err(e) => {
-                    let _ = events.send(LiveEvent::Closed { generation, error: Some(format!("{e:#}")) });
+                    let _ = events.send(LiveEvent::Closed {
+                        generation,
+                        error: Some(format!("{e:#}")),
+                    });
                     return;
                 }
             };
@@ -94,7 +97,15 @@ impl Live {
             let _ = events.send(LiveEvent::Closed { generation, error });
         });
 
-        Self { generation, sid, name, connected: false, parser, out, size: (cols, rows) }
+        Self {
+            generation,
+            sid,
+            name,
+            connected: false,
+            parser,
+            out,
+            size: (cols, rows),
+        }
     }
 
     pub fn send(&self, bytes: Vec<u8>) {
@@ -104,17 +115,29 @@ impl Live {
     }
 
     pub fn send_key(&self, k: KeyEvent) {
-        let app_cursor = self.parser.lock().map(|p| p.screen().application_cursor()).unwrap_or(false);
+        let app_cursor = self
+            .parser
+            .lock()
+            .map(|p| p.screen().application_cursor())
+            .unwrap_or(false);
         if let Some(bytes) = encode_key(k, app_cursor) {
             self.send(bytes);
         }
     }
 
     pub fn paste(&self, text: &str) {
-        let bracketed = self.parser.lock().map(|p| p.screen().bracketed_paste()).unwrap_or(false);
+        let bracketed = self
+            .parser
+            .lock()
+            .map(|p| p.screen().bracketed_paste())
+            .unwrap_or(false);
         // terminais enviam quebras de linha coladas como CR
         let body = text.replace("\r\n", "\r").replace('\n', "\r");
-        let data = if bracketed { format!("\x1b[200~{body}\x1b[201~") } else { body };
+        let data = if bracketed {
+            format!("\x1b[200~{body}\x1b[201~")
+        } else {
+            body
+        };
         self.send(data.into_bytes());
     }
 
@@ -152,7 +175,11 @@ pub fn encode_key(k: KeyEvent, app_cursor: bool) -> Option<Vec<u8>> {
     };
     // teclas de edição: CSI n ~ ou CSI n;m ~
     let tilde = |n: u8| -> Vec<u8> {
-        if m > 1 { format!("\x1b[{n};{m}~").into_bytes() } else { format!("\x1b[{n}~").into_bytes() }
+        if m > 1 {
+            format!("\x1b[{n};{m}~").into_bytes()
+        } else {
+            format!("\x1b[{n}~").into_bytes()
+        }
     };
 
     let mut bytes = match k.code {
@@ -180,7 +207,14 @@ pub fn encode_key(k: KeyEvent, app_cursor: bool) -> Option<Vec<u8>> {
         KeyCode::PageDown => return Some(tilde(6)),
         KeyCode::F(n @ 1..=4) => {
             let c = (b'P' + (n - 1)) as char;
-            return Some(if m > 1 { format!("\x1b[1;{m}{c}") } else { format!("\x1bO{c}") }.into_bytes());
+            return Some(
+                if m > 1 {
+                    format!("\x1b[1;{m}{c}")
+                } else {
+                    format!("\x1bO{c}")
+                }
+                .into_bytes(),
+            );
         }
         KeyCode::F(n @ 5..=12) => {
             const CODES: [u8; 8] = [15, 17, 18, 19, 20, 21, 23, 24];
@@ -221,11 +255,26 @@ mod tests {
     fn plain_and_ctrl() {
         assert_eq!(encode_key(key(KeyCode::Char('a'), N), false).unwrap(), b"a");
         assert_eq!(encode_key(key(KeyCode::Char('ç'), N), false).unwrap(), "ç".as_bytes());
-        assert_eq!(encode_key(key(KeyCode::Char('A'), KeyModifiers::SHIFT), false).unwrap(), b"A");
-        assert_eq!(encode_key(key(KeyCode::Char('c'), KeyModifiers::CONTROL), false).unwrap(), [3]);
-        assert_eq!(encode_key(key(KeyCode::Char('b'), KeyModifiers::CONTROL), false).unwrap(), [2]);
-        assert_eq!(encode_key(key(KeyCode::Char(' '), KeyModifiers::CONTROL), false).unwrap(), [0]);
-        assert_eq!(encode_key(key(KeyCode::Char('x'), KeyModifiers::ALT), false).unwrap(), b"\x1bx");
+        assert_eq!(
+            encode_key(key(KeyCode::Char('A'), KeyModifiers::SHIFT), false).unwrap(),
+            b"A"
+        );
+        assert_eq!(
+            encode_key(key(KeyCode::Char('c'), KeyModifiers::CONTROL), false).unwrap(),
+            [3]
+        );
+        assert_eq!(
+            encode_key(key(KeyCode::Char('b'), KeyModifiers::CONTROL), false).unwrap(),
+            [2]
+        );
+        assert_eq!(
+            encode_key(key(KeyCode::Char(' '), KeyModifiers::CONTROL), false).unwrap(),
+            [0]
+        );
+        assert_eq!(
+            encode_key(key(KeyCode::Char('x'), KeyModifiers::ALT), false).unwrap(),
+            b"\x1bx"
+        );
         assert_eq!(encode_key(key(KeyCode::Enter, N), false).unwrap(), b"\r");
         assert_eq!(encode_key(key(KeyCode::Backspace, N), false).unwrap(), [0x7f]);
     }
@@ -234,12 +283,21 @@ mod tests {
     fn cursor_and_function_keys() {
         assert_eq!(encode_key(key(KeyCode::Up, N), false).unwrap(), b"\x1b[A");
         assert_eq!(encode_key(key(KeyCode::Up, N), true).unwrap(), b"\x1bOA");
-        assert_eq!(encode_key(key(KeyCode::Right, KeyModifiers::CONTROL), true).unwrap(), b"\x1b[1;5C");
+        assert_eq!(
+            encode_key(key(KeyCode::Right, KeyModifiers::CONTROL), true).unwrap(),
+            b"\x1b[1;5C"
+        );
         assert_eq!(encode_key(key(KeyCode::Delete, N), false).unwrap(), b"\x1b[3~");
-        assert_eq!(encode_key(key(KeyCode::PageUp, KeyModifiers::SHIFT), false).unwrap(), b"\x1b[5;2~");
+        assert_eq!(
+            encode_key(key(KeyCode::PageUp, KeyModifiers::SHIFT), false).unwrap(),
+            b"\x1b[5;2~"
+        );
         assert_eq!(encode_key(key(KeyCode::F(1), N), false).unwrap(), b"\x1bOP");
         assert_eq!(encode_key(key(KeyCode::F(5), N), false).unwrap(), b"\x1b[15~");
         assert_eq!(encode_key(key(KeyCode::F(12), N), false).unwrap(), b"\x1b[24~");
-        assert_eq!(encode_key(key(KeyCode::BackTab, KeyModifiers::SHIFT), false).unwrap(), b"\x1b[Z");
+        assert_eq!(
+            encode_key(key(KeyCode::BackTab, KeyModifiers::SHIFT), false).unwrap(),
+            b"\x1b[Z"
+        );
     }
 }

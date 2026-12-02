@@ -32,7 +32,9 @@ pub async fn require_auth(State(state): State<AppState>, req: Request, next: Nex
             tracing::warn!(path = %req.uri().path(), "requisição não autorizada");
             // atraso simples contra força bruta
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            let body = ErrorBody { error: "não autorizado".into() };
+            let body = ErrorBody {
+                error: "não autorizado".into(),
+            };
             (StatusCode::UNAUTHORIZED, Json(body)).into_response()
         }
     }

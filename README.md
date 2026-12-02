@@ -14,6 +14,28 @@ esquerda e, à direita, a prévia do painel selecionado, onde a sessão também
 abre ao vivo para você trabalhar sem sair da TUI. Há ainda subcomandos no
 estilo do tmux para scripts.
 
+## Binários prontos
+
+Cada versão publicada em [Releases](https://github.com/Isaachi1/tmuxlive/releases)
+traz um pacote por plataforma, com o `tmuxlive` e o `tmuxlive-server`:
+
+| Pacote | Para |
+|---|---|
+| `x86_64-unknown-linux-musl` | VPS/PC Linux x86_64 (estático, qualquer distro) |
+| `aarch64-unknown-linux-musl` | VPS Linux ARM (ex.: Ampere, Graviton, Raspberry Pi 64 bits) |
+| `aarch64-apple-darwin` | Mac com Apple Silicon |
+| `x86_64-apple-darwin` | Mac Intel |
+
+```sh
+curl -LO https://github.com/Isaachi1/tmuxlive/releases/latest/download/<pacote>.tar.gz
+tar xzf <pacote>.tar.gz
+```
+
+Para publicar uma versão: atualize `version` no `Cargo.toml` da raiz e rode
+`git tag v0.2.0 && git push origin v0.2.0`. O workflow `Release` compila
+todas as plataformas e cria a release. Também dá para rodá-lo manualmente
+(Actions → Release → Run workflow): ele só gera os pacotes como artefatos.
+
 ## Compilar
 
 Requer Rust ≥ 1.88.

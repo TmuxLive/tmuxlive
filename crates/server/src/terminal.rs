@@ -18,7 +18,12 @@ use tmuxlive_proto::ClientMsg;
 use crate::tmux::Tmux;
 
 fn size(cols: u16, rows: u16) -> PtySize {
-    PtySize { cols: cols.clamp(10, 1000), rows: rows.clamp(5, 500), pixel_width: 0, pixel_height: 0 }
+    PtySize {
+        cols: cols.clamp(10, 1000),
+        rows: rows.clamp(5, 500),
+        pixel_width: 0,
+        pixel_height: 0,
+    }
 }
 
 pub async fn bridge(socket: WebSocket, tmux: Tmux, session: u32, cols: u16, rows: u16) -> anyhow::Result<()> {

@@ -74,7 +74,11 @@ enum Cmd {
     Split(u32, bool),
     Zoom(u32),
     SendCommand(u32, String),
-    Attach { sid: u32, wid: Option<u32>, pid: Option<u32> },
+    Attach {
+        sid: u32,
+        wid: Option<u32>,
+        pid: Option<u32>,
+    },
     Detach,
     Refresh,
     Quit,
@@ -94,13 +98,23 @@ fn areas(full: Rect) -> Areas {
     // lista de sessões com 15% da largura, mas nunca menos que o legível
     let left_w = (main.width * 15 / 100).max(MIN_TREE_WIDTH).min(main.width);
     let [left, right] = Layout::horizontal([Constraint::Length(left_w), Constraint::Min(0)]).areas(main);
-    Areas { top, left, right, bottom }
+    Areas {
+        top,
+        left,
+        right,
+        bottom,
+    }
 }
 
 /// Área interna (sem bordas) onde o terminal ao vivo é desenhado.
 fn live_inner(full: Rect) -> Rect {
     let r = areas(full).right;
-    Rect { x: r.x + 1, y: r.y + 1, width: r.width.saturating_sub(2), height: r.height.saturating_sub(2) }
+    Rect {
+        x: r.x + 1,
+        y: r.y + 1,
+        width: r.width.saturating_sub(2),
+        height: r.height.saturating_sub(2),
+    }
 }
 
 struct App {
@@ -195,7 +209,11 @@ impl App {
         let pane = self.selected().and_then(|n| self.target_pane(n));
         self.preview_pane = pane;
         self.preview = match pane {
-            Some(pid) => self.client.capture(pid, 0, false).await.unwrap_or_else(|e| format!("(erro: {e:#})")),
+            Some(pid) => self
+                .client
+                .capture(pid, 0, false)
+                .await
+                .unwrap_or_else(|e| format!("(erro: {e:#})")),
             None => String::new(),
         };
     }
@@ -203,7 +221,11 @@ impl App {
     /// Atualizações periódicas. Com uma sessão aberta, a prévia por captura
     /// não é necessária e a árvore é atualizada com menos frequência.
     async fn periodic(&mut self) {
-        let every = if self.live.is_some() { TREE_EVERY_LIVE } else { TREE_EVERY };
+        let every = if self.live.is_some() {
+            TREE_EVERY_LIVE
+        } else {
+            TREE_EVERY
+        };
         if self.last_tree.is_none_or(|t| t.elapsed() >= every) {
             self.refresh_tree().await;
         }
@@ -225,7 +247,11 @@ impl App {
     }
 
     fn input(&mut self, title: &str, initial: &str, prompt: Prompt) {
-        self.mode = Mode::Input { title: title.into(), buf: initial.into(), prompt };
+        self.mode = Mode::Input {
+            title: title.into(),
+            buf: initial.into(),
+            prompt,
+        };
     }
 
     // ---------- Teclado ----------
@@ -343,19 +369,26 @@ impl App {
             }
             KeyCode::Char('x') | KeyCode::Delete => {
                 let (msg, cmd) = match n {
-                    Node::Session { s } => {
-                        (format!("Encerrar a sessão \"{}\"?", self.tree[s].session.name), Cmd::KillSession(sid))
-                    }
+                    Node::Session { s } => (
+                        format!("Encerrar a sessão \"{}\"?", self.tree[s].session.name),
+                        Cmd::KillSession(sid),
+                    ),
                     Node::Window { s, w } => {
                         let win = &self.tree[s].window_list[w].window;
                         (format!("Fechar a janela \"{}\"?", win.name), Cmd::KillWindow(win.id))
                     }
                     Node::Pane { s, w, p } => {
                         let pane = &self.tree[s].window_list[w].pane_list[p];
-                        (format!("Fechar o painel %{} ({})?", pane.id, pane.current_command), Cmd::KillPane(pane.id))
+                        (
+                            format!("Fechar o painel %{} ({})?", pane.id, pane.current_command),
+                            Cmd::KillPane(pane.id),
+                        )
                     }
                 };
-                self.mode = Mode::Confirm { msg: format!("{msg} Os processos serão finalizados. [s/N]"), cmd };
+                self.mode = Mode::Confirm {
+                    msg: format!("{msg} Os processos serão finalizados. [s/N]"),
+                    cmd,
+                };
                 None
             }
             KeyCode::Char('s') => self.target_pane(n).map(|p| Cmd::Split(p, false)),
@@ -363,7 +396,11 @@ impl App {
             KeyCode::Char('z') => self.target_pane(n).map(Cmd::Zoom),
             KeyCode::Char('i') => {
                 if let Some(p) = self.target_pane(n) {
-                    self.input(&format!("Enviar comando ao painel %{p} (Enter executa)"), "", Prompt::SendCommand(p));
+                    self.input(
+                        &format!("Enviar comando ao painel %{p} (Enter executa)"),
+                        "",
+                        Prompt::SendCommand(p),
+                    );
                 }
                 None
             }
@@ -463,7 +500,12 @@ impl App {
         let c = self.client.clone();
         Ok(match cmd {
             Cmd::NewSession(name) => {
-                let id = c.new_session(&NewSession { name: name.clone(), ..Default::default() }).await?;
+                let id = c
+                    .new_session(&NewSession {
+                        name: name.clone(),
+                        ..Default::default()
+                    })
+                    .await?;
                 self.refresh_tree().await;
                 if let Some(i) = self.rows.iter().position(|n| self.key_of(*n) == Key::Session(id)) {
                     self.list.select(Some(i));
@@ -471,7 +513,14 @@ impl App {
                 format!("sessão \"{name}\" criada — Enter para abrir")
             }
             Cmd::NewWindow(sid, name) => {
-                c.new_window(sid, &NewWindow { name, ..Default::default() }).await?;
+                c.new_window(
+                    sid,
+                    &NewWindow {
+                        name,
+                        ..Default::default()
+                    },
+                )
+                .await?;
                 "janela criada".into()
             }
             Cmd::RenameSession(sid, name) => {
@@ -498,7 +547,14 @@ impl App {
                 "painel fechado".into()
             }
             Cmd::Split(pid, horizontal) => {
-                c.split(pid, &Split { horizontal, ..Default::default() }).await?;
+                c.split(
+                    pid,
+                    &Split {
+                        horizontal,
+                        ..Default::default()
+                    },
+                )
+                .await?;
                 "painel dividido".into()
             }
             Cmd::Zoom(pid) => {
@@ -506,7 +562,15 @@ impl App {
                 "zoom alternado".into()
             }
             Cmd::SendCommand(pid, text) => {
-                c.send_keys(pid, &Keys { keys: text, literal: true, enter: true }).await?;
+                c.send_keys(
+                    pid,
+                    &Keys {
+                        keys: text,
+                        literal: true,
+                        enter: true,
+                    },
+                )
+                .await?;
                 format!("comando enviado ao painel %{pid}")
             }
             Cmd::Refresh => String::new(),
@@ -595,7 +659,10 @@ fn draw(f: &mut Frame, app: &mut App) {
 
     f.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled(app.header.clone(), Style::new().fg(Color::Black).bg(Color::Green).bold()),
+            Span::styled(
+                app.header.clone(),
+                Style::new().fg(Color::Black).bg(Color::Green).bold(),
+            ),
             Span::raw(format!("  {} sessão(ões)", app.tree.len())).dim(),
         ])),
         a.top,
@@ -631,9 +698,11 @@ fn draw(f: &mut Frame, app: &mut App) {
             let area = popup(f.area(), 60, 5);
             f.render_widget(Clear, area);
             f.render_widget(
-                Paragraph::new(msg.as_str())
-                    .wrap(Wrap { trim: true })
-                    .block(Block::bordered().title(" Confirmar ").border_style(Style::new().fg(Color::Red))),
+                Paragraph::new(msg.as_str()).wrap(Wrap { trim: true }).block(
+                    Block::bordered()
+                        .title(" Confirmar ")
+                        .border_style(Style::new().fg(Color::Red)),
+                ),
                 area,
             );
         }
@@ -641,8 +710,11 @@ fn draw(f: &mut Frame, app: &mut App) {
             let area = popup(f.area(), 60, 3);
             f.render_widget(Clear, area);
             f.render_widget(
-                Paragraph::new(format!("{buf}█"))
-                    .block(Block::bordered().title(format!(" {title} ")).border_style(Style::new().fg(Color::Green))),
+                Paragraph::new(format!("{buf}█")).block(
+                    Block::bordered()
+                        .title(format!(" {title} "))
+                        .border_style(Style::new().fg(Color::Green)),
+                ),
                 area,
             );
         }
@@ -664,27 +736,41 @@ fn draw_tree(f: &mut Frame, app: &mut App, area: Rect) {
                 if live_sid == Some(ss.id) {
                     spans.push(Span::styled(" ● aberta", Style::new().fg(Color::Yellow).bold()));
                 } else if ss.attached > 0 {
-                    spans.push(Span::styled(format!(" · {} anexado(s)", ss.attached), Style::new().fg(Color::Green)));
+                    spans.push(Span::styled(
+                        format!(" · {} anexado(s)", ss.attached),
+                        Style::new().fg(Color::Green),
+                    ));
                 }
                 ListItem::new(Line::from(spans))
             }
             Node::Window { s, w } => {
                 let tw = &app.tree[s].window_list[w];
                 let ww = &tw.window;
-                let style = if ww.active { Style::new().fg(Color::Green) } else { Style::new() };
+                let style = if ww.active {
+                    Style::new().fg(Color::Green)
+                } else {
+                    Style::new()
+                };
                 let detail = match tw.pane_list.as_slice() {
                     [only] => format!("  {}", only.current_path),
                     panes => format!("  {} painéis", panes.len()),
                 };
                 ListItem::new(Line::from(vec![
                     Span::raw(" "),
-                    Span::styled(format!("{}: {}{}", ww.index, ww.name, if ww.active { " *" } else { "" }), style),
+                    Span::styled(
+                        format!("{}: {}{}", ww.index, ww.name, if ww.active { " *" } else { "" }),
+                        style,
+                    ),
                     Span::raw(detail).dim(),
                 ]))
             }
             Node::Pane { s, w, p } => {
                 let pp = &app.tree[s].window_list[w].pane_list[p];
-                let style = if pp.active { Style::new() } else { Style::new().add_modifier(Modifier::DIM) };
+                let style = if pp.active {
+                    Style::new()
+                } else {
+                    Style::new().add_modifier(Modifier::DIM)
+                };
                 ListItem::new(Line::from(vec![
                     Span::raw("   "),
                     Span::styled(format!("%{} {}", pp.id, pp.current_command), style),
@@ -700,7 +786,9 @@ fn draw_tree(f: &mut Frame, app: &mut App, area: Rect) {
     }
     if items.is_empty() {
         f.render_widget(
-            Paragraph::new("\n  Nenhuma sessão.\n  Pressione n para criar uma.").dim().block(block),
+            Paragraph::new("\n  Nenhuma sessão.\n  Pressione n para criar uma.")
+                .dim()
+                .block(block),
             area,
         );
         return;
@@ -710,7 +798,10 @@ fn draw_tree(f: &mut Frame, app: &mut App, area: Rect) {
     } else {
         Style::new().bg(Color::DarkGray).add_modifier(Modifier::BOLD)
     };
-    let list = List::new(items).block(block).highlight_style(highlight).highlight_symbol("▶");
+    let list = List::new(items)
+        .block(block)
+        .highlight_style(highlight)
+        .highlight_symbol("▶");
     f.render_stateful_widget(list, area, &mut app.list);
 }
 
@@ -766,13 +857,26 @@ fn draw_help(f: &mut Frame) {
     ];
     let lines: Vec<Line> = help
         .iter()
-        .map(|(k, d)| Line::from(vec![Span::styled(format!(" {k:<12}"), Style::new().fg(Color::Green)), Span::raw(*d)]))
+        .map(|(k, d)| {
+            Line::from(vec![
+                Span::styled(format!(" {k:<12}"), Style::new().fg(Color::Green)),
+                Span::raw(*d),
+            ])
+        })
         .collect();
-    f.render_widget(Paragraph::new(lines).block(Block::bordered().title(" Ajuda — qualquer tecla fecha ")), area);
+    f.render_widget(
+        Paragraph::new(lines).block(Block::bordered().title(" Ajuda — qualquer tecla fecha ")),
+        area,
+    );
 }
 
 fn popup(area: Rect, width: u16, height: u16) -> Rect {
     let w = width.min(area.width.saturating_sub(2));
     let h = height.min(area.height);
-    Rect { x: area.x + (area.width - w) / 2, y: area.y + (area.height.saturating_sub(h)) / 2, width: w, height: h }
+    Rect {
+        x: area.x + (area.width - w) / 2,
+        y: area.y + (area.height.saturating_sub(h)) / 2,
+        width: w,
+        height: h,
+    }
 }

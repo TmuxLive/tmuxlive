@@ -4,11 +4,11 @@
 //! diretamente ao processo), e os alvos usam os IDs únicos do tmux
 //! (`$sessão`, `@janela`, `%painel`), nunca nomes digitados pelo usuário.
 
-use tmuxlive_proto::{Pane, Session, TreeSession, TreeWindow, Window};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
 };
+use tmuxlive_proto::{Pane, Session, TreeSession, TreeWindow, Window};
 
 use tokio::process::Command;
 
@@ -48,8 +48,7 @@ fn now_secs() -> u64 {
 /// Shell usado ao reiniciar o último painel. Só aceitamos caminhos simples,
 /// pois o valor é embutido no comando do hook do tmux.
 fn safe_shell(shell: &str) -> &str {
-    let ok = shell.starts_with('/')
-        && shell.chars().all(|c| c.is_ascii_alphanumeric() || "/._+-".contains(c));
+    let ok = shell.starts_with('/') && shell.chars().all(|c| c.is_ascii_alphanumeric() || "/._+-".contains(c));
     if ok { shell } else { "/bin/sh" }
 }
 
@@ -63,9 +62,9 @@ fn guard_hook(shell: &str) -> String {
     )
 }
 
-const SESSION_FMT: &str =
-    "#{session_id}\t#{session_windows}\t#{session_attached}\t#{session_created}\t#{session_name}";
-const WINDOW_FMT: &str = "#{window_id}\t#{session_id}\t#{window_index}\t#{window_panes}\t#{window_active}\t#{window_layout}\t#{window_name}";
+const SESSION_FMT: &str = "#{session_id}\t#{session_windows}\t#{session_attached}\t#{session_created}\t#{session_name}";
+const WINDOW_FMT: &str =
+    "#{window_id}\t#{session_id}\t#{window_index}\t#{window_panes}\t#{window_active}\t#{window_layout}\t#{window_name}";
 const PANE_FMT: &str = "#{pane_id}\t#{window_id}\t#{session_id}\t#{pane_index}\t#{pane_active}\t#{pane_width}\t#{pane_height}\t#{pane_pid}\t#{pane_dead}\t#{pane_current_path}\t#{pane_current_command}";
 
 /// Valida nomes de sessão/janela: sem caracteres de controle, sem `:` ou `.`
@@ -115,7 +114,11 @@ fn is_no_server(err: &str) -> bool {
 
 impl Tmux {
     pub fn new(bin: String, socket: Option<String>, exit_guard: bool) -> Self {
-        Self { bin, socket, exit_guard: exit_guard.then(|| Arc::new(AtomicU64::new(0))) }
+        Self {
+            bin,
+            socket,
+            exit_guard: exit_guard.then(|| Arc::new(AtomicU64::new(0))),
+        }
     }
 
     /// Impede que `exit` no último shell destrua a sessão: liga
@@ -134,7 +137,17 @@ impl Tmux {
         };
         let hook = guard_hook(&shell);
         let res = self
-            .run(&["set-option", "-g", "remain-on-exit", "on", ";", "set-hook", "-g", "pane-died", &hook])
+            .run(&[
+                "set-option",
+                "-g",
+                "remain-on-exit",
+                "on",
+                ";",
+                "set-hook",
+                "-g",
+                "pane-died",
+                &hook,
+            ])
             .await;
         match res {
             Ok(_) => last.store(now, Ordering::Relaxed),
@@ -207,12 +220,7 @@ impl Tmux {
         self.run(&["has-session", "-t", &format!("${id}")]).await.is_ok()
     }
 
-    pub async fn new_session(
-        &self,
-        name: &str,
-        cwd: Option<&str>,
-        command: Option<&str>,
-    ) -> Result<u32> {
+    pub async fn new_session(&self, name: &str, cwd: Option<&str>, command: Option<&str>) -> Result<u32> {
         validate_name(name)?;
         let mut args = vec!["new-session", "-d", "-P", "-F", "#{session_id}", "-s", name];
         if let Some(c) = cwd {
@@ -247,7 +255,11 @@ impl Tmux {
             Some(t) => args.extend(["-t", t.as_str()]),
             None => args.push("-a"),
         }
-        let out = if session.is_some() { self.run(&args).await? } else { self.run_list(&args).await? };
+        let out = if session.is_some() {
+            self.run(&args).await?
+        } else {
+            self.run_list(&args).await?
+        };
         out.lines()
             .filter_map(fields::<7>)
             .map(|[id, sid, index, panes, active, layout, name]| {
@@ -312,7 +324,11 @@ impl Tmux {
             Some(t) => args.extend(["-t", t.as_str()]),
             None => args.push("-a"),
         }
-        let out = if window.is_some() { self.run(&args).await? } else { self.run_list(&args).await? };
+        let out = if window.is_some() {
+            self.run(&args).await?
+        } else {
+            self.run_list(&args).await?
+        };
         out.lines()
             .filter_map(fields::<11>)
             .map(|[id, wid, sid, index, active, w, h, pid, dead, path, cmd]| {
@@ -405,11 +421,17 @@ impl Tmux {
             tokio::try_join!(self.list_sessions(), self.list_windows(None), self.list_panes(None))?;
         let mut tree: Vec<TreeSession> = sessions
             .into_iter()
-            .map(|s| TreeSession { session: s, window_list: Vec::new() })
+            .map(|s| TreeSession {
+                session: s,
+                window_list: Vec::new(),
+            })
             .collect();
         for w in windows {
             if let Some(ts) = tree.iter_mut().find(|t| t.session.id == w.session_id) {
-                ts.window_list.push(TreeWindow { window: w, pane_list: Vec::new() });
+                ts.window_list.push(TreeWindow {
+                    window: w,
+                    pane_list: Vec::new(),
+                });
             }
         }
         for p in panes {

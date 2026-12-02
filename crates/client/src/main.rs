@@ -159,8 +159,15 @@ fn print_tree(tree: &[TreeSession]) {
         return;
     }
     for s in tree {
-        let att = if s.session.attached > 0 { format!(" ({} anexado(s))", s.session.attached) } else { String::new() };
-        println!("${:<4} {}: {} janela(s){att}", s.session.id, s.session.name, s.session.windows);
+        let att = if s.session.attached > 0 {
+            format!(" ({} anexado(s))", s.session.attached)
+        } else {
+            String::new()
+        };
+        println!(
+            "${:<4} {}: {} janela(s){att}",
+            s.session.id, s.session.name, s.session.windows
+        );
         for w in &s.window_list {
             let act = if w.window.active { " *" } else { "" };
             println!("  @{:<4} {}: {}{act}", w.window.id, w.window.index, w.window.name);
@@ -194,7 +201,10 @@ async fn login(cli: &Cli, server: String) -> Result<()> {
     let token = token.trim().to_string();
     let client = Client::new(&server, token.clone())?;
     let info = client.info().await.context("não foi possível validar o token")?;
-    let path = config::save(&config::Config { url: Some(server.clone()), token: Some(token) })?;
+    let path = config::save(&config::Config {
+        url: Some(server.clone()),
+        token: Some(token),
+    })?;
     println!("conectado a {server} ({}, servidor v{})", info.tmux, info.server);
     println!("configuração salva em {}", path.display());
     if !client.is_secure() {
@@ -229,8 +239,19 @@ async fn run() -> Result<()> {
             println!("servidor: {url} (v{})\ntmux:     {}", i.server, i.tmux);
         }
         Cmd::Ls => print_tree(&c.tree().await?),
-        Cmd::New { name, cwd, detached, command } => {
-            let id = c.new_session(&NewSession { name, cwd, command: joined(command) }).await?;
+        Cmd::New {
+            name,
+            cwd,
+            detached,
+            command,
+        } => {
+            let id = c
+                .new_session(&NewSession {
+                    name,
+                    cwd,
+                    command: joined(command),
+                })
+                .await?;
             if detached {
                 println!("${id}");
             } else {
@@ -249,21 +270,62 @@ async fn run() -> Result<()> {
             let sid = resolve_session(&c.tree().await?, &session)?;
             c.rename_session(sid, &name).await?;
         }
-        Cmd::Neww { session, name, cwd, command } => {
+        Cmd::Neww {
+            session,
+            name,
+            cwd,
+            command,
+        } => {
             let sid = resolve_session(&c.tree().await?, &session)?;
-            let id = c.new_window(sid, &NewWindow { name, cwd, command: joined(command) }).await?;
+            let id = c
+                .new_window(
+                    sid,
+                    &NewWindow {
+                        name,
+                        cwd,
+                        command: joined(command),
+                    },
+                )
+                .await?;
             println!("@{id}");
         }
         Cmd::Renamew { window, name } => c.rename_window(parse_id(&window, '@')?, &name).await?,
         Cmd::Killw { window } => c.kill_window(parse_id(&window, '@')?).await?,
-        Cmd::Split { pane, horizontal, cwd, command } => {
-            let id = c.split(parse_id(&pane, '%')?, &Split { horizontal, cwd, command: joined(command) }).await?;
+        Cmd::Split {
+            pane,
+            horizontal,
+            cwd,
+            command,
+        } => {
+            let id = c
+                .split(
+                    parse_id(&pane, '%')?,
+                    &Split {
+                        horizontal,
+                        cwd,
+                        command: joined(command),
+                    },
+                )
+                .await?;
             println!("%{id}");
         }
         Cmd::Killp { pane } => c.kill_pane(parse_id(&pane, '%')?).await?,
-        Cmd::Send { pane, text, enter, keys } => {
+        Cmd::Send {
+            pane,
+            text,
+            enter,
+            keys,
+        } => {
             let pid = parse_id(&pane, '%')?;
-            c.send_keys(pid, &Keys { keys: text.join(" "), literal: !keys, enter }).await?;
+            c.send_keys(
+                pid,
+                &Keys {
+                    keys: text.join(" "),
+                    literal: !keys,
+                    enter,
+                },
+            )
+            .await?;
         }
         Cmd::Capture { pane, lines, escapes } => {
             print!("{}", c.capture(parse_id(&pane, '%')?, lines, escapes).await?);
@@ -279,7 +341,13 @@ mod tests {
 
     fn sess(id: u32, name: &str) -> TreeSession {
         TreeSession {
-            session: Session { id, name: name.into(), windows: 0, attached: 0, created: 0 },
+            session: Session {
+                id,
+                name: name.into(),
+                windows: 0,
+                attached: 0,
+                created: 0,
+            },
             window_list: vec![],
         }
     }

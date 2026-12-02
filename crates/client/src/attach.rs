@@ -43,7 +43,11 @@ fn spawn_stdin_reader(stop: Arc<AtomicBool>, tx: tokio::sync::mpsc::Sender<Vec<u
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
         while !stop.load(Ordering::Relaxed) {
-            let mut pfd = libc::pollfd { fd: libc::STDIN_FILENO, events: libc::POLLIN, revents: 0 };
+            let mut pfd = libc::pollfd {
+                fd: libc::STDIN_FILENO,
+                events: libc::POLLIN,
+                revents: 0,
+            };
             // SAFETY: pfd é um pollfd válido e vive durante a chamada.
             let ready = unsafe { libc::poll(&mut pfd, 1, 100) };
             if ready < 0 {
@@ -74,8 +78,7 @@ pub enum Ended {
     Lost(String),
 }
 
-pub type WsStream =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+pub type WsStream = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 /// Abre o WebSocket do terminal remoto da sessão `sid` com o tamanho dado.
 pub async fn connect(client: &Client, sid: u32, cols: u16, rows: u16) -> Result<WsStream> {

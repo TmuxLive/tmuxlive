@@ -59,7 +59,10 @@ pub struct TreeWindow {
 impl TreeSession {
     /// Painel ativo da janela ativa.
     pub fn active_pane(&self) -> Option<&Pane> {
-        self.window_list.iter().find(|w| w.window.active).and_then(TreeWindow::active_pane)
+        self.window_list
+            .iter()
+            .find(|w| w.window.active)
+            .and_then(TreeWindow::active_pane)
     }
 }
 

@@ -1,9 +1,10 @@
-# Instalar como serviço do SEU usuário (assim ele enxerga as suas sessões tmux):
-#   mkdir -p ~/.config/systemd/user ~/.config/tmuxlive
+# Serviço de USUÁRIO para a instalação independente (binário em ~/.local/bin,
+# que se atualiza sozinho). O install.sh instala este arquivo; à mão:
+#   mkdir -p ~/.config/systemd/user
 #   cp deploy/tmuxlive-server.service ~/.config/systemd/user/
-#   openssl rand -hex 24 > ~/.config/tmuxlive/token && chmod 600 ~/.config/tmuxlive/token
 #   systemctl --user daemon-reload && systemctl --user enable --now tmuxlive-server
 #   sudo loginctl enable-linger $USER   # mantém rodando sem você estar logado
+#   cat ~/.config/tmuxlive/token        # token gerado na primeira execução
 [Unit]
 Description=TmuxLive server - expõe o tmux para o cliente tmuxlive
 After=network.target
@@ -12,6 +13,7 @@ After=network.target
 ExecStart=%h/.local/bin/tmuxlive-server --token-file %h/.config/tmuxlive/token
 Environment=TMUXLIVE_BIND=127.0.0.1:7681
 Restart=on-failure
+RestartSec=3
 # tmux iniciado pela interface deve sobreviver a reinícios do TmuxLive
 KillMode=process
 

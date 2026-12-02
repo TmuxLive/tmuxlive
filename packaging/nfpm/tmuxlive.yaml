@@ -1,0 +1,27 @@
+# Pacotes deb/rpm/archlinux do cliente. Variáveis: VERSION, ARCH (amd64|arm64),
+# BIN_DIR (pasta com os binários) e, para assinar o rpm, RPM_SIGNING_KEY_FILE.
+name: tmuxlive
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+section: utils
+priority: optional
+maintainer: TmuxLive <https://github.com/TmuxLive>
+vendor: TmuxLive
+homepage: https://github.com/TmuxLive/tmuxlive
+license: MIT
+description: |
+  Cliente TmuxLive: gerencie sessões tmux de um servidor remoto.
+  TUI com árvore de sessões e terminal ao vivo embutido, além de subcomandos
+  no estilo do tmux para scripts.
+contents:
+  - src: ${BIN_DIR}/tmuxlive
+    dst: /usr/bin/tmuxlive
+    file_info:
+      mode: 0755
+  - src: README.md
+    dst: /usr/share/doc/tmuxlive/README.md
+rpm:
+  signature:
+    key_file: ${RPM_SIGNING_KEY_FILE}

@@ -213,8 +213,10 @@ async fn attach(
         return ApiError(TmuxError::NotFound(format!("sessão ${sid}"))).into_response();
     }
     let tmux = st.tmux.clone();
+    let active = st.activity.enter();
     let (cols, rows) = (q.cols.unwrap_or(120), q.rows.unwrap_or(32));
     ws.on_upgrade(move |socket| async move {
+        let _active = active; // conta este terminal enquanto ele estiver aberto
         tracing::info!(session = sid, "cliente anexado");
         if let Err(e) = terminal::bridge(socket, tmux, sid, cols, rows).await {
             tracing::warn!(session = sid, "erro no terminal: {e:#}");

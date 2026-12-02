@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Instalador MSI do cliente tmuxlive (WiX Toolset v5).
+
+  Instala POR USUÁRIO em %LOCALAPPDATA%\Programs\TmuxLive, sem pedir
+  administrador. Assim o próprio tmuxlive consegue se atualizar (o auto-update
+  substitui o .exe), e uma versão nova do MSI também atualiza a instalação
+  (MajorUpgrade).
+
+  Compilação (no CI):
+    wix build packaging/windows/tmuxlive.wxs -arch x64 -d Version=1.2.3 -d BinDir=<pasta> -o tmuxlive.msi
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="TmuxLive"
+           Manufacturer="TmuxLive"
+           Version="$(var.Version)"
+           UpgradeCode="1937C331-5715-4E92-BB76-21C2DD1FD7E4"
+           Scope="perUser"
+           Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="Uma versão mais nova do TmuxLive já está instalada." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/TmuxLive/tmuxlive" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="TmuxLive" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="TmuxLive" Level="1">
+      <Component Id="MainExecutable" Directory="INSTALLFOLDER" Guid="1C0D07EF-7F1C-4FBC-ACFF-720AF48187AE">
+        <File Id="TmuxliveExe" Source="$(var.BinDir)\tmuxlive.exe" />
+        <!-- Em instalações por usuário, o KeyPath precisa ser uma chave em HKCU. -->
+        <RegistryValue Root="HKCU" Key="Software\TmuxLive" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <!-- Coloca o tmuxlive no PATH do usuário. -->
+        <Environment Id="UserPath" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="no" Permanent="no" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

@@ -1,0 +1,18 @@
+# Serviço de USUÁRIO do TmuxLive (roda como você, enxergando as suas sessões tmux).
+#   systemctl --user enable --now tmuxlive-server
+#   sudo loginctl enable-linger $USER   # mantém rodando sem você estar logado
+#   cat ~/.config/tmuxlive/token        # token gerado na primeira execução
+[Unit]
+Description=TmuxLive server - expõe o tmux para o cliente tmuxlive
+Documentation=https://github.com/TmuxLive/tmuxlive
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/tmuxlive-server --token-file %h/.config/tmuxlive/token
+Restart=on-failure
+RestartSec=3
+# As sessões tmux iniciadas pelo servidor devem sobreviver a reinícios dele.
+KillMode=process
+
+[Install]
+WantedBy=default.target

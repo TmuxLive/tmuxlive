@@ -5,18 +5,16 @@
 //! (prefixo + `d`, por padrão `Ctrl-b d`): o servidor encerra a conexão e
 //! voltamos ao terminal normal.
 
-use std::{
-    io::Write,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+use std::io::Write;
+#[cfg(unix)]
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
 };
 
 use anyhow::{Context, Result};
 use futures_util::{SinkExt, StreamExt};
 use tmuxlive_proto::ClientMsg;
-use tokio::signal::unix::{SignalKind, signal};
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::header};
 
 use crate::api::Client;
@@ -39,6 +37,7 @@ impl Drop for RawMode {
 
 /// Lê o stdin numa thread usando `poll` com timeout, para que ela termine
 /// logo após o detach e não "roube" teclas de quem usar o terminal depois.
+#[cfg(unix)]
 fn spawn_stdin_reader(stop: Arc<AtomicBool>, tx: tokio::sync::mpsc::Sender<Vec<u8>>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
@@ -98,11 +97,40 @@ pub async fn connect(client: &Client, sid: u32, cols: u16, rows: u16) -> Result<
 
 /// Attach em tela cheia (subcomando `tmuxlive attach`).
 pub async fn run(client: &Client, sid: u32) -> Result<Ended> {
+    #[cfg(windows)]
+    let _ = crossterm::ansi_support::supports_ansi(); // liga as sequências VT no console do Windows
     let (cols, rows) = crossterm::terminal::size().unwrap_or((120, 32));
     let ws = connect(client, sid, cols, rows).await?;
-    let (mut tx, mut rx) = ws.split();
 
     let raw = RawMode::enable()?;
+    let ended = pump(ws).await?;
+    if matches!(ended, Ended::Lost(_)) {
+        // Se a conexão caiu, o tmux não teve chance de restaurar a tela:
+        // sai da tela alternativa, desliga mouse e mostra o cursor.
+        let mut stdout = std::io::stdout();
+        let _ = stdout.write_all(b"\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1006l\x1b[?2004l\x1b[?25h\x1b[0m\r\n");
+        let _ = stdout.flush();
+    }
+    drop(raw);
+    Ok(ended)
+}
+
+fn resize_msg() -> Option<Message> {
+    let (cols, rows) = crossterm::terminal::size().ok()?;
+    let json = serde_json::to_string(&ClientMsg::Resize { cols, rows }).ok()?;
+    Some(Message::Text(json.into()))
+}
+
+fn write_out(stdout: &mut std::io::Stdout, data: &[u8]) -> bool {
+    stdout.write_all(data).and_then(|_| stdout.flush()).is_ok()
+}
+
+/// Unix: bytes crus do stdin (fiel a qualquer tecla) e SIGWINCH para redimensionar.
+#[cfg(unix)]
+async fn pump(ws: WsStream) -> Result<Ended> {
+    use tokio::signal::unix::{SignalKind, signal};
+
+    let (mut tx, mut rx) = ws.split();
     let stop = Arc::new(AtomicBool::new(false));
     let (in_tx, mut in_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
     let reader = spawn_stdin_reader(stop.clone(), in_tx);
@@ -118,14 +146,11 @@ pub async fn run(client: &Client, sid: u32) -> Result<Ended> {
                 None => break Ended::Lost("stdin fechado".into()),
             },
             _ = winch.recv() => {
-                if let Ok((cols, rows)) = crossterm::terminal::size() {
-                    let msg = serde_json::to_string(&ClientMsg::Resize { cols, rows })?;
-                    let _ = tx.send(Message::Text(msg.into())).await;
-                }
+                if let Some(m) = resize_msg() { let _ = tx.send(m).await; }
             },
             msg = rx.next() => match msg {
                 Some(Ok(Message::Binary(b))) => {
-                    if stdout.write_all(&b).and_then(|_| stdout.flush()).is_err() { break Ended::Lost("stdout fechado".into()); }
+                    if !write_out(&mut stdout, &b) { break Ended::Lost("stdout fechado".into()); }
                 }
                 Some(Ok(Message::Close(_))) | None => break Ended::Detached,
                 Some(Err(e)) => break Ended::Lost(e.to_string()),
@@ -137,12 +162,49 @@ pub async fn run(client: &Client, sid: u32) -> Result<Ended> {
     stop.store(true, Ordering::Relaxed);
     let _ = tx.close().await;
     let _ = tokio::task::spawn_blocking(move || reader.join()).await;
-    if matches!(ended, Ended::Lost(_)) {
-        // Se a conexão caiu, o tmux não teve chance de restaurar a tela:
-        // sai da tela alternativa, desliga mouse e mostra o cursor.
-        let _ = stdout.write_all(b"\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1006l\x1b[?2004l\x1b[?25h\x1b[0m\r\n");
-        let _ = stdout.flush();
-    }
-    drop(raw);
+    Ok(ended)
+}
+
+/// Windows: o console não entrega bytes crus; as teclas vêm como eventos do
+/// crossterm e são convertidas nas sequências de um terminal xterm.
+#[cfg(windows)]
+async fn pump(ws: WsStream) -> Result<Ended> {
+    use crossterm::event::{Event, EventStream, KeyEventKind};
+
+    let (mut tx, mut rx) = ws.split();
+    let mut events = EventStream::new();
+    let mut stdout = std::io::stdout();
+
+    let ended = loop {
+        tokio::select! {
+            ev = events.next() => {
+                let out = match ev {
+                    Some(Ok(Event::Key(k))) if k.kind != KeyEventKind::Release => {
+                        crate::live::encode_key(k, false).map(|b| Message::Binary(b.into()))
+                    }
+                    Some(Ok(Event::Paste(t))) => Some(Message::Binary(t.replace("\r\n", "\r").replace('\n', "\r").into_bytes().into())),
+                    Some(Ok(Event::Resize(..))) => resize_msg(),
+                    Some(Ok(_)) => None,
+                    Some(Err(e)) => break Ended::Lost(e.to_string()),
+                    None => break Ended::Lost("entrada do console fechada".into()),
+                };
+                if let Some(m) = out
+                    && let Err(e) = tx.send(m).await
+                {
+                    break Ended::Lost(e.to_string());
+                }
+            },
+            msg = rx.next() => match msg {
+                Some(Ok(Message::Binary(b))) => {
+                    if !write_out(&mut stdout, &b) { break Ended::Lost("stdout fechado".into()); }
+                }
+                Some(Ok(Message::Close(_))) | None => break Ended::Detached,
+                Some(Err(e)) => break Ended::Lost(e.to_string()),
+                Some(Ok(_)) => {}
+            },
+        }
+    };
+
+    let _ = tx.close().await;
     Ok(ended)
 }

@@ -36,3 +36,21 @@ jobs:
 
       - name: Testes
         run: cargo test --workspace --locked
+
+  windows:
+    name: cliente no Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy -p tmuxlive -p tmuxlive-update -p tmuxlive-proto --all-targets --locked -- -D warnings
+
+      - name: Testes
+        run: cargo test -p tmuxlive -p tmuxlive-update -p tmuxlive-proto --locked

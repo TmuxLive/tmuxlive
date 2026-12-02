@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TmuxLive — instalação</title>
+<style>
+  body { max-width: 52rem; margin: 2rem auto; padding: 0 1rem; font: 16px/1.55 system-ui, sans-serif; color: #1f2328; }
+  h1 { margin-bottom: .2rem; } h2 { margin-top: 2rem; border-bottom: 1px solid #d0d7de; padding-bottom: .3rem; }
+  pre { background: #f6f8fa; padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; font-size: 14px; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .muted { color: #59636e; }
+</style>
+</head>
+<body>
+<h1>TmuxLive</h1>
+<p class="muted">Versão atual: <strong>@VERSION@</strong> ·
+  <a href="https://github.com/TmuxLive/tmuxlive">código</a> ·
+  <a href="https://github.com/TmuxLive/tmuxlive/releases">releases</a></p>
+
+<p>O <code>tmuxlive-server</code> roda na VPS (Linux); o cliente <code>tmuxlive</code> roda na sua máquina.
+Todos os canais abaixo recebem atualizações automaticamente.</p>
+
+<h2>Servidor (VPS Linux)</h2>
+<p>Binário que se atualiza sozinho (verifica assinatura) + serviço systemd do usuário:</p>
+<pre><code>curl -fsSL @URL@/install.sh | sh -s -- server</code></pre>
+<p>Ou pelos repositórios apt/dnf/AUR abaixo (pacote <code>tmuxlive-server</code>).</p>
+
+<h2>Debian / Ubuntu (apt)</h2>
+<pre><code>curl -fsSL @URL@/packages.asc | sudo gpg --dearmor -o /usr/share/keyrings/tmuxlive.gpg
+echo "deb [signed-by=/usr/share/keyrings/tmuxlive.gpg] @URL@/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/tmuxlive.list
+sudo apt update && sudo apt install tmuxlive        # ou tmuxlive-server</code></pre>
+
+<h2>Fedora / RHEL / openSUSE (dnf, zypper)</h2>
+<pre><code>sudo curl -fsSL -o /etc/yum.repos.d/tmuxlive.repo @URL@/tmuxlive.repo
+sudo dnf install tmuxlive                           # ou tmuxlive-server
+# openSUSE: sudo zypper addrepo @URL@/tmuxlive.repo && sudo zypper install tmuxlive</code></pre>
+
+<h2>Arch Linux (AUR)</h2>
+<pre><code>yay -S tmuxlive-bin                                 # ou tmuxlive-server-bin</code></pre>
+
+<h2>Flatpak (cliente)</h2>
+<pre><code>flatpak remote-add --if-not-exists --user tmuxlive @URL@/tmuxlive.flatpakrepo
+flatpak install --user tmuxlive io.github.TmuxLive.tmuxlive
+flatpak run io.github.TmuxLive.tmuxlive</code></pre>
+
+<h2>macOS (Homebrew)</h2>
+<pre><code>brew install tmuxlive/tap/tmuxlive</code></pre>
+
+<h2>Windows</h2>
+<p>Baixe o <code>.msi</code> da <a href="https://github.com/TmuxLive/tmuxlive/releases/latest">última release</a>.
+O instalador é por usuário (não pede administrador) e o <code>tmuxlive</code> se atualiza sozinho.</p>
+
+<h2>Verificação</h2>
+<p>Os repositórios são assinados com a chave GPG <a href="packages.asc">packages.asc</a>.
+Cada release traz <code>SHA256SUMS</code> assinado com Ed25519; o auto-update recusa qualquer pacote sem assinatura válida.</p>
+</body>
+</html>

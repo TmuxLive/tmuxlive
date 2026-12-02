@@ -1,11 +1,20 @@
 name: Release
 
-# Gera os binários `tmuxlive` (cliente) e `tmuxlive-server` para Linux e macOS.
+# Compila, empacota e publica o TmuxLive.
 #
-# - Tag `v*` (ex.: `git tag v0.2.0 && git push origin v0.2.0`): compila e
-#   publica uma GitHub Release com os pacotes.
-# - Execução manual (aba Actions → Release → Run workflow): só compila e deixa
-#   os pacotes como artefatos da execução, sem criar release.
+# Tag `v*` (deve bater com `version` do Cargo.toml da raiz):
+#   git tag v0.3.0 && git push origin v0.3.0
+# publica a GitHub Release (com SHA256SUMS assinado), os repositórios apt/dnf/
+# Flatpak no GitHub Pages, a fórmula do Homebrew e os pacotes do AUR.
+#
+# Execução manual (Actions → Release → Run workflow): só compila e empacota,
+# deixando tudo como artefatos da execução, sem publicar nada.
+#
+# Secrets (veja scripts/setup-release-secrets.sh); etapas sem o secret são puladas:
+#   RELEASE_SIGNING_KEY      chave privada Ed25519 (PEM) que assina o SHA256SUMS
+#   GPG_PRIVATE_KEY          chave GPG (sem senha) dos repositórios apt/dnf/Flatpak
+#   HOMEBREW_TAP_DEPLOY_KEY  deploy key (SSH, escrita) do TmuxLive/homebrew-tap
+#   AUR_SSH_PRIVATE_KEY, AUR_USERNAME, AUR_EMAIL   publicação no AUR
 
 on:
   push:
@@ -17,25 +26,85 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  NFPM_VERSION: v2.49.0
+  WIX_VERSION: 5.0.2
 
 jobs:
+  meta:
+    name: Preparar
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.m.outputs.version }}
+      tag: ${{ steps.m.outputs.tag }}
+      publish: ${{ steps.m.outputs.publish }}
+      has_signing: ${{ steps.m.outputs.has_signing }}
+      has_gpg: ${{ steps.m.outputs.has_gpg }}
+      has_tap: ${{ steps.m.outputs.has_tap }}
+      has_aur: ${{ steps.m.outputs.has_aur }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: m
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+            if [[ "${tag#v}" != "$version" ]]; then
+              echo "::error::a tag $tag não bate com a versão $version do Cargo.toml"
+              exit 1
+            fi
+            publish=true
+          else
+            tag="dev-${GITHUB_SHA::7}"
+            publish=false
+          fi
+          has() { [[ -n "${!1:-}" ]] && echo true || echo false; }
+          if grep -q NAO-CONFIGURADA keys/release-signing.pub; then
+            echo "::warning::keys/release-signing.pub não configurada: os binários não terão auto-update"
+            if [[ "$publish" == true && -n "${RELEASE_SIGNING_KEY:-}" ]]; then
+              echo "::error::há RELEASE_SIGNING_KEY mas keys/release-signing.pub não foi preenchida"
+              exit 1
+            fi
+          elif [[ "$publish" == true && -z "${RELEASE_SIGNING_KEY:-}" ]]; then
+            echo "::error::keys/release-signing.pub está configurada, mas falta o secret RELEASE_SIGNING_KEY (sem ele o auto-update recusa a release)"
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "publish=$publish"
+            echo "has_signing=$(has RELEASE_SIGNING_KEY)"
+            echo "has_gpg=$(has GPG_PRIVATE_KEY)"
+            echo "has_tap=$(has HOMEBREW_TAP_DEPLOY_KEY)"
+            echo "has_aur=$(has AUR_SSH_PRIVATE_KEY)"
+          } >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.target }}
+    needs: meta
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Linux estático (musl): roda em qualquer distro, sem depender da glibc da VPS
-          - target: x86_64-unknown-linux-musl
-            os: ubuntu-latest
-          - target: aarch64-unknown-linux-musl
-            os: ubuntu-24.04-arm
-          # macOS (para usar o cliente no Mac)
-          - target: aarch64-apple-darwin
-            os: macos-latest
-          - target: x86_64-apple-darwin
-            os: macos-latest
+          # Linux estático (musl): cliente + servidor, pacotes deb/rpm/archlinux
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, pkg_arch: amd64 }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, pkg_arch: arm64 }
+          # macOS: só o cliente (distribuído pelo Homebrew)
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-apple-darwin, os: macos-latest }
+          # Windows: só o cliente (MSI + pacote para o auto-update)
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+    env:
+      TAG: ${{ needs.meta.outputs.tag }}
+      VERSION: ${{ needs.meta.outputs.version }}
+      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v7
 
@@ -52,63 +121,277 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
       - name: Compilar
-        run: cargo build --release --locked --workspace --target ${{ matrix.target }}
+        shell: bash
+        run: |
+          pkgs="-p tmuxlive"
+          [[ "$TARGET" == *linux* ]] && pkgs="$pkgs -p tmuxlive-server"
+          cargo build --release --locked $pkgs --target "$TARGET"
 
-      - name: Empacotar
+      - name: Empacotar (tar.gz)
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            version="$GITHUB_REF_NAME"
-          else
-            version="dev-${GITHUB_SHA::7}"
-          fi
-          name="tmuxlive-${version}-${{ matrix.target }}"
+          exe=""; [[ "$TARGET" == *windows* ]] && exe=".exe"
+          name="tmuxlive-$TAG-$TARGET"
           dir="dist/$name"
           mkdir -p "$dir"
-          cp "target/${{ matrix.target }}/release/tmuxlive" \
-             "target/${{ matrix.target }}/release/tmuxlive-server" \
-             README.md "$dir/"
-          cp -r deploy "$dir/"
-          # sanidade: o binário nativo precisa ao menos responder --version
-          if [[ "${{ matrix.target }}" != x86_64-apple-darwin ]]; then
-            "$dir/tmuxlive" --version
-            "$dir/tmuxlive-server" --version
+          cp "target/$TARGET/release/tmuxlive$exe" README.md "$dir/"
+          if [[ "$TARGET" == *linux* ]]; then
+            cp "target/$TARGET/release/tmuxlive-server" "$dir/"
+            cp -r deploy "$dir/"
+            mkdir -p "$dir/systemd" && cp packaging/systemd/tmuxlive-server.service "$dir/systemd/"
+          fi
+          # sanidade: os binários nativos precisam ao menos responder --version
+          if [[ "$TARGET" != x86_64-apple-darwin ]]; then
+            "$dir/tmuxlive$exe" --version
+            [[ "$TARGET" == *linux* ]] && "$dir/tmuxlive-server" --version
           fi
           tar -C dist -czf "dist/$name.tar.gz" "$name"
-          (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
-          echo "PKG=$name" >> "$GITHUB_ENV"
+          rm -rf "$dir"
 
       - name: Verificar binário estático
         if: contains(matrix.target, 'musl')
-        run: file "dist/$PKG/tmuxlive" "dist/$PKG/tmuxlive-server"
+        run: file target/${{ matrix.target }}/release/tmuxlive target/${{ matrix.target }}/release/tmuxlive-server
+
+      - name: Pacotes deb, rpm e archlinux
+        if: contains(matrix.target, 'linux')
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          ARCH: ${{ matrix.pkg_arch }}
+        run: |
+          set -euo pipefail
+          go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION"
+          export PATH="$HOME/go/bin:$PATH"
+          export BIN_DIR="target/$TARGET/release" RPM_SIGNING_KEY_FILE=""
+          if [[ -n "${GPG_PRIVATE_KEY:-}" ]]; then
+            RPM_SIGNING_KEY_FILE="$RUNNER_TEMP/rpm-signing.asc"
+            printf '%s\n' "$GPG_PRIVATE_KEY" > "$RPM_SIGNING_KEY_FILE"
+          else
+            echo "::warning::sem GPG_PRIVATE_KEY: os .rpm não serão assinados"
+          fi
+          for pkg in tmuxlive tmuxlive-server; do
+            for fmt in deb rpm archlinux; do
+              nfpm package -f "packaging/nfpm/$pkg.yaml" -p "$fmt" -t dist/
+            done
+          done
+          rm -f "$RUNNER_TEMP/rpm-signing.asc"
+          ls -l dist/
+
+      - name: Instalador MSI
+        if: contains(matrix.target, 'windows')
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet tool install --global wix --version "$WIX_VERSION"
+          wix build packaging/windows/tmuxlive.wxs -arch x64 \
+            -d Version="$VERSION" -d BinDir="target/$TARGET/release" \
+            -o "dist/tmuxlive-$TAG-x86_64.msi"
+          rm -f dist/*.wixpdb
+          ls -l dist/
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.PKG }}
-          path: |
-            dist/*.tar.gz
-            dist/*.sha256
+          name: pkg-${{ matrix.target }}
+          path: dist/*
           if-no-files-found: error
+
+  flatpak:
+    name: Repositório Flatpak
+    needs: [meta, build]
+    if: needs.meta.outputs.has_gpg == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pkg-*-linux-musl
+          path: dist
+          merge-multiple: true
+      - name: Montar repositório
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y flatpak
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          key=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
+          for arch in x86_64 aarch64; do
+            tar -xzf "dist/tmuxlive-$TAG-$arch-unknown-linux-musl.tar.gz" -C dist
+          done
+          bash packaging/flatpak/build-repo.sh flatpak-repo "$key" \
+            "dist/tmuxlive-$TAG-x86_64-unknown-linux-musl/tmuxlive" \
+            "dist/tmuxlive-$TAG-aarch64-unknown-linux-musl/tmuxlive"
+          tar -czf flatpak-repo.tar.gz flatpak-repo
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flatpak-repo
+          path: flatpak-repo.tar.gz
 
   release:
     name: Publicar release
-    if: github.ref_type == 'tag'
-    needs: build
+    needs: [meta, build]
+    if: needs.meta.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
+          pattern: pkg-*
           path: dist
           merge-multiple: true
-
+      - name: Manifesto assinado
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+          if [[ -n "${RELEASE_SIGNING_KEY:-}" ]]; then
+            key="$RUNNER_TEMP/release-signing.pem"
+            printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+            openssl pkeyutl -sign -inkey "$key" -rawin -in SHA256SUMS -out "$RUNNER_TEMP/sig.bin"
+            base64 -w0 "$RUNNER_TEMP/sig.bin" > SHA256SUMS.sig
+            rm -f "$key"
+          fi
+      - uses: actions/checkout@v7
+        with:
+          path: src
+          sparse-checkout: keys
+      - name: Conferir assinatura com a chave do repositório
+        if: needs.meta.outputs.has_signing == 'true'
+        run: |
+          set -euo pipefail
+          printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' \
+            "$(tr -d '[:space:]' < src/keys/release-signing.pub)" > "$RUNNER_TEMP/pub.pem"
+          base64 -d dist/SHA256SUMS.sig > "$RUNNER_TEMP/sig.bin"
+          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/pub.pem" -rawin \
+            -in dist/SHA256SUMS -sigfile "$RUNNER_TEMP/sig.bin"
       - name: Criar release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.tag }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
+          gh release create "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "TmuxLive $GITHUB_REF_NAME" \
+            --title "TmuxLive $TAG" \
             --generate-notes
+
+  pages:
+    name: Repositórios apt/dnf/Flatpak (Pages)
+    needs: [meta, release, flatpak]
+    if: needs.meta.outputs.publish == 'true' && needs.meta.outputs.has_gpg == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pkg-*-linux-musl
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: flatpak-repo
+      - name: Montar site
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y apt-utils createrepo-c
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          key=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
+          tar -xzf flatpak-repo.tar.gz
+          bash packaging/build-pages.sh site dist flatpak-repo "$key" "$VERSION"
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  homebrew:
+    name: Homebrew tap
+    needs: [meta, release]
+    if: needs.meta.outputs.publish == 'true' && needs.meta.outputs.has_tap == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pkg-*
+          path: dist
+          merge-multiple: true
+      - name: Atualizar fórmula
+        env:
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          sha() { sha256sum "dist/tmuxlive-$TAG-$1.tar.gz" | cut -d' ' -f1; }
+          sed -e "s|@VERSION@|$VERSION|" \
+              -e "s|@SHA256_AARCH64_DARWIN@|$(sha aarch64-apple-darwin)|" \
+              -e "s|@SHA256_X86_64_DARWIN@|$(sha x86_64-apple-darwin)|" \
+              -e "s|@SHA256_AARCH64@|$(sha aarch64-unknown-linux-musl)|" \
+              -e "s|@SHA256_X86_64@|$(sha x86_64-unknown-linux-musl)|" \
+              packaging/homebrew/tmuxlive.rb.in > tmuxlive.rb
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/tap_key && chmod 600 ~/.ssh/tap_key
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/tap_key -o IdentitiesOnly=yes"
+          git clone git@github.com:TmuxLive/homebrew-tap.git tap
+          mkdir -p tap/Formula && cp tmuxlive.rb tap/Formula/tmuxlive.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/tmuxlive.rb
+          git commit -m "tmuxlive $VERSION" || { echo "fórmula já atualizada"; exit 0; }
+          git push origin HEAD
+
+  aur:
+    name: AUR ${{ matrix.pkg }}
+    needs: [meta, release]
+    if: needs.meta.outputs.publish == 'true' && needs.meta.outputs.has_aur == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: [tmuxlive-bin, tmuxlive-server-bin]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pkg-*-linux-musl
+          path: dist
+          merge-multiple: true
+      - name: Gerar PKGBUILD
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          sha() { sha256sum "dist/tmuxlive-$TAG-$1.tar.gz" | cut -d' ' -f1; }
+          mkdir -p aur-out
+          sed -e "s|@VERSION@|$VERSION|" \
+              -e "s|@SHA256_X86_64@|$(sha x86_64-unknown-linux-musl)|" \
+              -e "s|@SHA256_AARCH64@|$(sha aarch64-unknown-linux-musl)|" \
+              "packaging/aur/${{ matrix.pkg }}/PKGBUILD.in" > aur-out/PKGBUILD
+          cat aur-out/PKGBUILD
+      - uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
+        with:
+          pkgname: ${{ matrix.pkg }}
+          pkgbuild: aur-out/PKGBUILD
+          assets: ${{ matrix.pkg == 'tmuxlive-server-bin' && 'packaging/aur/tmuxlive-server-bin/tmuxlive-server.install' || '' }}
+          commit_username: ${{ secrets.AUR_USERNAME }}
+          commit_email: ${{ secrets.AUR_EMAIL }}
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: "Atualiza para ${{ needs.meta.outputs.version }}"

@@ -1,0 +1,33 @@
+# Pacotes deb/rpm/archlinux do servidor. Mesmas variáveis de tmuxlive.yaml.
+name: tmuxlive-server
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+section: admin
+priority: optional
+maintainer: TmuxLive <https://github.com/TmuxLive>
+vendor: TmuxLive
+homepage: https://github.com/TmuxLive/tmuxlive
+license: MIT
+description: |
+  Servidor TmuxLive: expõe o tmux desta máquina para o cliente tmuxlive
+  por uma API autenticada (token) e WebSocket de terminal.
+depends:
+  - tmux
+contents:
+  - src: ${BIN_DIR}/tmuxlive-server
+    dst: /usr/bin/tmuxlive-server
+    file_info:
+      mode: 0755
+  - src: packaging/systemd/tmuxlive-server.service
+    dst: /usr/lib/systemd/user/tmuxlive-server.service
+    file_info:
+      mode: 0644
+  - src: README.md
+    dst: /usr/share/doc/tmuxlive-server/README.md
+scripts:
+  postinstall: packaging/nfpm/server-postinstall.sh
+rpm:
+  signature:
+    key_file: ${RPM_SIGNING_KEY_FILE}

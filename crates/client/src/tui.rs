@@ -6,7 +6,10 @@
 //! `Ctrl-q` volta à lista, sem que o usuário precise digitar `exit` (que
 //! encerraria o shell remoto).
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 use anyhow::Result;
 use crossterm::event::{Event, EventStream, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -134,6 +137,8 @@ struct App {
     live: Option<Live>,
     live_generation: u64,
     live_tx: mpsc::UnboundedSender<LiveEvent>,
+    /// Aviso de atualização (preenchido em segundo plano).
+    notice: Arc<Mutex<Option<String>>>,
 }
 
 impl App {
@@ -598,7 +603,16 @@ pub async fn run(client: Client, url: &str) -> Result<()> {
         live: None,
         live_generation: 0,
         live_tx,
+        notice: Arc::new(Mutex::new(None)),
     };
+    let notice = app.notice.clone();
+    tokio::spawn(async move {
+        if let Some(msg) = crate::update::background().await
+            && let Ok(mut n) = notice.lock()
+        {
+            *n = Some(msg);
+        }
+    });
     if !client.is_secure() {
         app.err("aviso: conexão sem HTTPS — o token trafega em texto puro");
     }
@@ -664,6 +678,15 @@ fn draw(f: &mut Frame, app: &mut App) {
                 Style::new().fg(Color::Black).bg(Color::Green).bold(),
             ),
             Span::raw(format!("  {} sessão(ões)", app.tree.len())).dim(),
+            Span::styled(
+                app.notice
+                    .lock()
+                    .ok()
+                    .and_then(|n| n.clone())
+                    .map(|n| format!("  {n}"))
+                    .unwrap_or_default(),
+                Style::new().fg(Color::Yellow),
+            ),
         ])),
         a.top,
     );

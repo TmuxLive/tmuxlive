@@ -3,6 +3,7 @@ mod attach;
 mod config;
 mod live;
 mod tui;
+mod update;
 
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
@@ -37,6 +38,8 @@ enum Cmd {
     },
     /// Mostra versões do servidor e do tmux remoto.
     Info,
+    /// Verifica e instala a versão mais recente do tmuxlive (assinada).
+    Update,
     /// Lista sessões, janelas e painéis.
     #[command(alias = "list")]
     Ls,
@@ -201,10 +204,10 @@ async fn login(cli: &Cli, server: String) -> Result<()> {
     let token = token.trim().to_string();
     let client = Client::new(&server, token.clone())?;
     let info = client.info().await.context("não foi possível validar o token")?;
-    let path = config::save(&config::Config {
-        url: Some(server.clone()),
-        token: Some(token),
-    })?;
+    let mut cfg = config::load().unwrap_or_default();
+    cfg.url = Some(server.clone());
+    cfg.token = Some(token);
+    let path = config::save(&cfg)?;
     println!("conectado a {server} ({}, servidor v{})", info.tmux, info.server);
     println!("configuração salva em {}", path.display());
     if !client.is_secure() {
@@ -223,8 +226,10 @@ async fn main() {
 
 async fn run() -> Result<()> {
     let cli = Cli::parse();
-    if let Some(Cmd::Login { server }) = &cli.cmd {
-        return login(&cli, server.clone()).await;
+    match &cli.cmd {
+        Some(Cmd::Login { server }) => return login(&cli, server.clone()).await,
+        Some(Cmd::Update) => return update::update_now().await,
+        _ => {}
     }
     let (c, url) = make_client(&cli)?;
 
@@ -233,7 +238,7 @@ async fn run() -> Result<()> {
     };
 
     match cmd {
-        Cmd::Login { .. } => unreachable!(),
+        Cmd::Login { .. } | Cmd::Update => unreachable!(),
         Cmd::Info => {
             let i = c.info().await?;
             println!("servidor: {url} (v{})\ntmux:     {}", i.server, i.tmux);

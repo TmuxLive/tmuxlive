@@ -14,31 +14,56 @@ esquerda e, à direita, a prévia do painel selecionado, onde a sessão também
 abre ao vivo para você trabalhar sem sair da TUI. Há ainda subcomandos no
 estilo do tmux para scripts.
 
-## Binários prontos
+## Instalação
 
-Cada versão publicada em [Releases](https://github.com/Isaachi1/tmuxlive/releases)
-traz um pacote por plataforma, com o `tmuxlive` e o `tmuxlive-server`:
+Instruções completas em **https://tmuxlive.github.io/tmuxlive/**.
 
-| Pacote | Para |
-|---|---|
-| `x86_64-unknown-linux-musl` | VPS/PC Linux x86_64 (estático, qualquer distro) |
-| `aarch64-unknown-linux-musl` | VPS Linux ARM (ex.: Ampere, Graviton, Raspberry Pi 64 bits) |
-| `aarch64-apple-darwin` | Mac com Apple Silicon |
-| `x86_64-apple-darwin` | Mac Intel |
+| Onde | Cliente `tmuxlive` | Servidor `tmuxlive-server` | Atualização |
+|---|---|---|---|
+| Debian/Ubuntu | `apt install tmuxlive` | `apt install tmuxlive-server` | `apt upgrade` |
+| Fedora/RHEL/openSUSE | `dnf install tmuxlive` | `dnf install tmuxlive-server` | `dnf upgrade` |
+| Arch | `yay -S tmuxlive-bin` | `yay -S tmuxlive-server-bin` | `yay -Syu` |
+| Flatpak | `flatpak install tmuxlive io.github.TmuxLive.tmuxlive` | — | `flatpak update` |
+| macOS | `brew install tmuxlive/tap/tmuxlive` | — | `brew upgrade` |
+| Windows | `.msi` da [release](https://github.com/TmuxLive/tmuxlive/releases/latest) | — | automática |
+| Qualquer Linux | `install.sh … client` | `install.sh … server` | automática |
 
 ```sh
-curl -LO https://github.com/Isaachi1/tmuxlive/releases/latest/download/<pacote>.tar.gz
-tar xzf <pacote>.tar.gz
+# servidor numa VPS, em um comando (binário que se atualiza + serviço systemd):
+curl -fsSL https://tmuxlive.github.io/tmuxlive/install.sh | sh -s -- server
 ```
 
-Para publicar uma versão: atualize `version` no `Cargo.toml` da raiz e rode
-`git tag v0.2.0 && git push origin v0.2.0`. O workflow `Release` compila
-todas as plataformas e cria a release. Também dá para rodá-lo manualmente
-(Actions → Release → Run workflow): ele só gera os pacotes como artefatos.
+### Auto-update
+
+- **Instalação independente** (`install.sh`, MSI no Windows): o programa se
+  atualiza sozinho. O cliente verifica uma vez por dia ao abrir a TUI (a versão
+  nova vale na próxima execução); o servidor verifica a cada 6 h e se reinicia
+  quando não há terminais abertos, sem derrubar as sessões tmux.
+- **Por gerenciador de pacotes** (apt, dnf, AUR, Flatpak, Homebrew): o
+  gerenciador atualiza; o programa só avisa que há versão nova. O servidor se
+  reinicia sozinho depois de um `apt upgrade`/`dnf upgrade`.
+- Comando manual: `tmuxlive update` / `tmuxlive-server update`.
+- Desligar: `auto_update = false` no `client.toml`, `TMUXLIVE_NO_AUTO_UPDATE=1`
+  ou `tmuxlive-server --no-auto-update`.
+- **Segurança:** só são aceitas versões mais novas cujo `SHA256SUMS` tenha
+  assinatura Ed25519 válida (chave pública embutida no binário,
+  `keys/release-signing.pub`) e cujo pacote bata com o manifesto.
+
+### Publicar uma versão (mantenedores)
+
+1. Uma única vez: `bash scripts/setup-release-secrets.sh` (gera as chaves,
+   cria os secrets, o tap do Homebrew, o acesso ao AUR e ativa o Pages) e
+   commite `keys/release-signing.pub` e `keys/packages.asc`.
+2. Atualize `version` no `Cargo.toml` da raiz e publique a tag:
+   `git tag v0.3.0 && git push origin v0.3.0`.
+
+O workflow `Release` compila Linux (x86_64/ARM, estático), macOS e Windows,
+gera deb/rpm/Arch/MSI/Flatpak, publica a release com o `SHA256SUMS` assinado,
+os repositórios no Pages, a fórmula do Homebrew e os pacotes do AUR.
 
 ## Compilar
 
-Requer Rust ≥ 1.88.
+Requer Rust ≥ 1.88 (e, no Linux, cmake e um compilador C para o TLS).
 
 ```sh
 cargo build --release
@@ -49,9 +74,8 @@ cargo build --release
 
 ```sh
 install -Dm755 target/release/tmuxlive-server ~/.local/bin/
-mkdir -p ~/.config/tmuxlive && openssl rand -hex 24 > ~/.config/tmuxlive/token
-chmod 600 ~/.config/tmuxlive/token
-tmuxlive-server --token-file ~/.config/tmuxlive/token
+tmuxlive-server --token-file ~/.config/tmuxlive/token   # gera o token na 1ª vez
+cat ~/.config/tmuxlive/token
 ```
 
 Rode como o **mesmo usuário** dono das sessões tmux. Para deixar como serviço,
@@ -65,6 +89,8 @@ veja `deploy/tmuxlive-server.service`.
 | `--socket` | `TMUXLIVE_SOCKET` | socket padrão do tmux |
 | `--tmux-bin` | `TMUXLIVE_TMUX_BIN` | `tmux` |
 | `--no-exit-guard` | `TMUXLIVE_NO_EXIT_GUARD` | proteção ligada |
+| `--no-auto-update` | `TMUXLIVE_NO_AUTO_UPDATE` | auto-update ligado |
+| `--update-interval-hours` | `TMUXLIVE_UPDATE_INTERVAL_HOURS` | `6` |
 
 ### Proteção contra `exit`
 
@@ -91,7 +117,9 @@ tmuxlive login http://127.0.0.1:7681    # pede o token, testa e salva
 tmuxlive                                 # abre a TUI
 ```
 
-A configuração fica em `~/.config/tmuxlive/client.toml` (permissão 600).
+A configuração fica em `client.toml` no diretório de configuração do sistema
+(`~/.config/tmuxlive` no Linux, `~/Library/Application Support/tmuxlive` no
+macOS, `%APPDATA%\tmuxlive` no Windows), com permissão 600.
 `--url`/`--token` ou `TMUXLIVE_URL`/`TMUXLIVE_TOKEN` têm prioridade sobre ela.
 
 ### TUI

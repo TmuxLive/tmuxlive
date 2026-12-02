@@ -16,7 +16,7 @@ description: |
 depends:
   - tmux
 contents:
-  - src: ${BIN_DIR}/tmuxlive-server
+  - src: pkg-bin/tmuxlive-server
     dst: /usr/bin/tmuxlive-server
     file_info:
       mode: 0755

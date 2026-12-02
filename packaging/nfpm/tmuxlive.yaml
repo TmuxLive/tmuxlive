@@ -1,5 +1,5 @@
-# Pacotes deb/rpm/archlinux do cliente. Variáveis: VERSION, ARCH (amd64|arm64),
-# BIN_DIR (pasta com os binários) e, para assinar o rpm, RPM_SIGNING_KEY_FILE.
+# Pacotes deb/rpm/archlinux do cliente. Variáveis: VERSION, ARCH (amd64|arm64)
+# e, para assinar o rpm, RPM_SIGNING_KEY_FILE. Os binários vêm de pkg-bin/.
 name: tmuxlive
 arch: ${ARCH}
 platform: linux
@@ -16,7 +16,7 @@ description: |
   TUI com árvore de sessões e terminal ao vivo embutido, além de subcomandos
   no estilo do tmux para scripts.
 contents:
-  - src: ${BIN_DIR}/tmuxlive
+  - src: pkg-bin/tmuxlive
     dst: /usr/bin/tmuxlive
     file_info:
       mode: 0755

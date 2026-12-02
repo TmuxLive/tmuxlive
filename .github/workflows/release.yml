@@ -162,7 +162,10 @@ jobs:
           set -euo pipefail
           go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION"
           export PATH="$HOME/go/bin:$PATH"
-          export BIN_DIR="target/$TARGET/release" RPM_SIGNING_KEY_FILE=""
+          # o nfpm não expande variáveis nos caminhos: os binários vão para pkg-bin/
+          mkdir -p pkg-bin
+          cp "target/$TARGET/release/tmuxlive" "target/$TARGET/release/tmuxlive-server" pkg-bin/
+          export RPM_SIGNING_KEY_FILE=""
           if [[ -n "${GPG_PRIVATE_KEY:-}" ]]; then
             RPM_SIGNING_KEY_FILE="$RUNNER_TEMP/rpm-signing.asc"
             printf '%s\n' "$GPG_PRIVATE_KEY" > "$RPM_SIGNING_KEY_FILE"

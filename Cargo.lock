@@ -2979,7 +2979,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tmuxlive"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3004,7 +3004,7 @@ dependencies = [
 
 [[package]]
 name = "tmuxlive-proto"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3012,7 +3012,7 @@ dependencies = [
 
 [[package]]
 name = "tmuxlive-server"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3031,7 +3031,7 @@ dependencies = [
 
 [[package]]
 name = "tmuxlive-update"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",

@@ -240,7 +240,7 @@ error-config-read = reading { $path }
 error-config-write = writing { $path }
 error-runtime = could not start the runtime
 
-## Rodada 2 da crítica
+## Critique round 2
 
 tab-ended-killed = session “{ $session }” was killed on the server
 tab-ended-detached = “{ $session }” was detached (by another client or the tmux prefix); the session keeps running on the server

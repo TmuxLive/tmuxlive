@@ -1,11 +1,11 @@
-# Cloudflare Tunnel na frente do tmuxlive-server (túnel gerenciado localmente).
-# O cloudflared abre uma conexão de SAÍDA para a Cloudflare: nenhuma porta da
-# VPS fica aberta e o TLS é da Cloudflare. Passo a passo no README
-# ("Cloudflare Tunnel"). Ajuste <TUNNEL_ID> e o hostname.
+# Cloudflare Tunnel in front of tmuxlive-server (locally managed tunnel).
+# cloudflared opens an OUTBOUND connection to Cloudflare: no port on the VPS
+# is opened and TLS is Cloudflare's. Step by step in the README
+# ("Cloudflare Tunnel"). Adjust <TUNNEL_ID> and the hostname.
 #
 #   cloudflared tunnel login
 #   cloudflared tunnel create tmuxlive              # gera <TUNNEL_ID>.json
-#   cloudflared tunnel route dns tmuxlive tmux.seudominio.com
+#   cloudflared tunnel route dns tmuxlive tmux.yourdomain.com
 #   sudo cp deploy/cloudflared/config.yml /etc/cloudflared/config.yml
 #   sudo cp ~/.cloudflared/<TUNNEL_ID>.json /etc/cloudflared/
 #   sudo cloudflared service install && sudo systemctl enable --now cloudflared
@@ -14,9 +14,9 @@ tunnel: <TUNNEL_ID>
 credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
 
 ingress:
-  - hostname: tmux.seudominio.com
-    service: http://127.0.0.1:7681   # o tmuxlive-server continua só em loopback
+  - hostname: tmux.yourdomain.com
+    service: http://127.0.0.1:7681   # tmuxlive-server stays on loopback only
     originRequest:
-      # o servidor já manda ping a cada 30 s; isto só evita cortes por inatividade
+      # the server already pings every 30 s; this only avoids idle cut-offs
       keepAliveTimeout: 90s
   - service: http_status:404

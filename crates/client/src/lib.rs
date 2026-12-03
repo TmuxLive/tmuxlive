@@ -1,5 +1,5 @@
-//! Biblioteca do cliente TmuxLive, usada pelo app gráfico: API do servidor,
-//! servidores salvos (`client.toml`), terminal ao vivo e auto-update.
+//! TmuxLive client library, used by the desktop app: server API, saved
+//! servers (`client.toml`), live terminal and auto-update.
 
 pub mod api;
 pub mod attach;

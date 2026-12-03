@@ -1,8 +1,8 @@
-//! Janela principal: servidores e suas sessões no trilho lateral, terminais
-//! abertos em abas na área central, estado do link na barra de status.
+//! Main window: servers and their sessions in the sidebar rail, terminals
+//! open in tabs in the central area, link state in the status bar.
 //!
-//! Toda chamada de rede roda no runtime tokio; os resultados voltam por um
-//! canal (`Msg`) e são aplicados no início de cada quadro.
+//! Every network call runs on the tokio runtime; results come back through a
+//! channel (`Msg`) and are applied at the start of each frame.
 
 use std::{
     collections::HashSet,
@@ -28,16 +28,16 @@ use crate::{
     theme::{self, FAINT, Icon, Link, MUTED, TEXT},
 };
 
-/// Ações coletadas durante o desenho e aplicadas depois (o desenho só lê o estado).
+/// Actions collected while drawing and applied afterwards (drawing only reads state).
 type Todo = Vec<Box<dyn FnOnce(&mut DesktopApp)>>;
 
 const REFRESH_ONLINE: Duration = Duration::from_secs(3);
 const REFRESH_OFFLINE: Duration = Duration::from_secs(15);
 const NOTICE_OK: Duration = Duration::from_secs(5);
-/// Espera entre tentativas de reconectar um terminal, em segundos.
+/// Wait between attempts to reconnect a terminal, in seconds.
 const BACKOFF: [u64; 5] = [1, 2, 4, 8, 15];
 const FONT_DEFAULT: f32 = 14.0;
-/// A partir daqui, o trilho lateral ganha um filtro.
+/// From this many servers on, the sidebar rail gets a filter.
 const FILTER_FROM: usize = 6;
 
 const INSTALL_CMD: &str = "curl -fsSL https://tmuxlive.github.io/tmuxlive/install.sh | sh -s -- server";
@@ -53,13 +53,13 @@ enum Conn {
 struct ServerView {
     server: Server,
     client: Option<Client>,
-    /// HTTPS ou loopback: o token não trafega aberto.
+    /// HTTPS or loopback: the token does not travel unencrypted.
     secure: bool,
     conn: Conn,
     tree: Vec<TreeSession>,
     last: Option<Instant>,
     loading: bool,
-    /// Muda quando o servidor é editado, para descartar respostas antigas.
+    /// Changes when the server is edited, to discard stale responses.
     generation: u64,
 }
 
@@ -73,7 +73,7 @@ impl ServerView {
         }
     }
 
-    /// Segundos até a próxima tentativa automática de um servidor fora do ar.
+    /// Seconds until the next automatic attempt for a server that is down.
     fn retry_in(&self) -> u64 {
         let elapsed = self.last.map_or(REFRESH_OFFLINE, |t| t.elapsed());
         REFRESH_OFFLINE.saturating_sub(elapsed).as_secs() + 1
@@ -96,9 +96,9 @@ struct Tab {
     sid: u32,
     name: String,
     live: Live,
-    /// Identifica a conexão atual nos eventos do terminal.
+    /// Identifies the current connection in terminal events.
     conn_gen: u64,
-    /// Nova conexão tentando substituir a que caiu (a antiga fica na tela).
+    /// New connection trying to replace the one that dropped (the old one stays on screen).
     pending: Option<(u64, Live)>,
     state: TabState,
     sel: Selection,
@@ -115,17 +115,17 @@ enum Msg {
         generation: u64,
         result: Result<Vec<TreeSession>, Explained>,
     },
-    /// Fim de uma ação (criar, renomear, encerrar...). `open` abre a sessão criada.
+    /// End of an action (create, rename, kill...). `open` opens the created session.
     Done {
         server: String,
         result: Result<String, Explained>,
         open: Option<u32>,
     },
-    /// Teste do diálogo de servidor.
+    /// Server dialog test.
     Tested {
         result: Result<Server, Explained>,
     },
-    /// Verificação de atualização (`manual`: pedida pelo usuário).
+    /// Update check (`manual`: requested by the user).
     Update {
         manual: bool,
         result: Result<Option<String>, Explained>,
@@ -148,16 +148,16 @@ enum Action {
 
 enum Dialog {
     Server {
-        /// Nome original quando editando um servidor existente.
+        /// Original name when editing an existing server.
         editing: Option<String>,
         form: Server,
         busy: bool,
         error: Option<Explained>,
         reveal: bool,
         focus: bool,
-        /// Confirmação explícita para salvar um servidor sem HTTPS.
+        /// Explicit confirmation to save a server without HTTPS.
         ack_http: bool,
-        /// URL salva (editando): a confirmação já dada vale enquanto ela não mudar.
+        /// Saved URL (when editing): a confirmation already given holds while it does not change.
         orig_url: String,
     },
     Input {
@@ -168,7 +168,7 @@ enum Dialog {
         value: String,
         action: Action,
         focus: bool,
-        /// Erro de validação, mostrado no próprio diálogo.
+        /// Validation error, shown in the dialog itself.
         error: Option<String>,
     },
     Confirm {
@@ -189,7 +189,7 @@ struct Notice {
     detail: Option<String>,
     error: bool,
     at: Instant,
-    /// Aba fechada que pode ser reaberta pelo próprio aviso.
+    /// Closed tab that can be reopened from the notice itself.
     reopen: Option<(String, u32)>,
 }
 
@@ -200,7 +200,7 @@ pub struct DesktopApp {
     rx: mpsc::Receiver<Msg>,
     live_tx: tokio::sync::mpsc::UnboundedSender<LiveEvent>,
     cfg: Config,
-    /// O `client.toml` não pôde ser lido: nada é gravado até resolver.
+    /// `client.toml` could not be read: nothing is written until that is fixed.
     config_error: Option<Explained>,
     servers: Vec<ServerView>,
     tabs: Vec<Tab>,
@@ -216,7 +216,7 @@ pub struct DesktopApp {
     help_open: bool,
     filter: String,
     warned_old_server: HashSet<String>,
-    /// Pedido para levar o foco do teclado ao trilho (Ctrl+Shift+E).
+    /// Request to move keyboard focus to the rail (Ctrl+Shift+E).
     focus_rail: bool,
 }
 
@@ -227,7 +227,7 @@ impl DesktopApp {
         crate::fonts::install(&ctx);
         let (tx, rx) = mpsc::channel();
 
-        // eventos dos terminais → canal da interface, acordando a janela
+        // terminal events → interface channel, waking the window
         let (live_tx, mut live_rx) = tokio::sync::mpsc::unbounded_channel::<LiveEvent>();
         {
             let (tx, ctx) = (tx.clone(), ctx.clone());
@@ -274,7 +274,7 @@ impl DesktopApp {
         for s in list {
             app.add_view(s);
         }
-        // verificação automática (no máximo uma vez por dia)
+        // automatic check (at most once a day)
         app.spawn(async {
             Msg::Update {
                 manual: false,
@@ -284,7 +284,7 @@ impl DesktopApp {
         app
     }
 
-    // ---------- Utilidades ----------
+    // ---------- Utilities ----------
 
     fn ok(&mut self, text: impl Into<String>) {
         self.notice = Some(Notice {
@@ -342,7 +342,7 @@ impl DesktopApp {
         self.tabs.iter().find(|t| Some(t.id) == self.active)
     }
 
-    /// Servidor "atual": o da aba ativa, senão o padrão, senão o primeiro online.
+    /// "Current" server: the active tab's, else the default, else the first online one.
     fn current_server(&self) -> Option<String> {
         self.active_tab()
             .map(|t| t.server.clone())
@@ -386,7 +386,7 @@ impl DesktopApp {
         }
     }
 
-    // ---------- Servidores ----------
+    // ---------- Servers ----------
 
     fn add_view(&mut self, server: Server) {
         let mut v = ServerView {
@@ -412,7 +412,7 @@ impl DesktopApp {
         self.connect(&name);
     }
 
-    /// Testa a conexão e, se der certo, busca a árvore do servidor.
+    /// Tests the connection and, if it works, fetches the server's tree.
     fn connect(&mut self, name: &str) {
         let Some(v) = self.view_mut(name) else { return };
         let Some(client) = v.client.clone() else { return };
@@ -462,7 +462,7 @@ impl DesktopApp {
             self.refresh(&name);
         }
 
-        // terminais caídos: nova tentativa quando der a hora
+        // dropped terminals: retry when it is time
         let now = Instant::now();
         let ready: Vec<u64> = self
             .tabs
@@ -475,7 +475,7 @@ impl DesktopApp {
         }
     }
 
-    // ---------- Mensagens ----------
+    // ---------- Messages ----------
 
     fn drain(&mut self) {
         while let Ok(msg) = self.rx.try_recv() {
@@ -492,14 +492,14 @@ impl DesktopApp {
                     match result {
                         Ok(()) => {
                             v.conn = Conn::Online;
-                            v.last = None; // busca a árvore já
+                            v.last = None; // fetch the tree now
                             let ids: Vec<u64> = self.tabs.iter().filter(|t| t.server == server).map(|t| t.id).collect();
                             for id in ids {
                                 self.reconnect_now(id);
                             }
                         }
                         Err(e) => {
-                            // a árvore fica (esmaecida): as sessões continuam lá
+                            // the tree stays (dimmed): the sessions are still there
                             v.conn = Conn::Offline(e);
                         }
                     }
@@ -516,7 +516,7 @@ impl DesktopApp {
                     match result {
                         Ok(tree) => {
                             v.tree = tree;
-                            // nomes das abas acompanham a árvore (sessão nova, renomeada)
+                            // tab names follow the tree (new or renamed session)
                             let names: Vec<(u32, String)> =
                                 v.tree.iter().map(|s| (s.session.id, s.session.name.clone())).collect();
                             for tab in self.tabs.iter_mut().filter(|t| t.server == server) {
@@ -526,7 +526,7 @@ impl DesktopApp {
                             }
                         }
                         Err(e) => {
-                            // a árvore fica (esmaecida): as sessões continuam lá
+                            // the tree stays (dimmed): the sessions are still there
                             v.conn = Conn::Offline(e);
                         }
                     }
@@ -537,7 +537,7 @@ impl DesktopApp {
                         Ok(_) => {}
                         Err(e) => {
                             let old = matches!(e.kind, errors::Kind::Problem(errors::Problem::OldServer));
-                            // o aviso de servidor antigo sai uma vez por servidor (a roda gera muitos)
+                            // the old-server notice shows once per server (the wheel triggers many)
                             if !old || self.warned_old_server.insert(server.clone()) {
                                 self.fail_explained(&server, &e);
                             }
@@ -576,7 +576,7 @@ impl DesktopApp {
                     return;
                 };
                 let reconnected = if let Some((g, live)) = tab.pending.take_if(|(g, _)| *g == generation) {
-                    tab.live = live; // a conexão nova substitui a que caiu
+                    tab.live = live; // the new connection replaces the one that dropped
                     tab.conn_gen = g;
                     tab.sel.clear();
                     true
@@ -601,10 +601,10 @@ impl DesktopApp {
                 };
                 let current = self.tabs[i].conn_gen == generation;
                 match error {
-                    // detach ou sessão encerrada: a aba fecha
+                    // detach or killed session: the tab closes
                     None if current => {
                         let tab = self.tabs.remove(i);
-                        // pergunta ao servidor se a sessão ainda existe: encerrada ou só desanexada
+                        // ask the server whether the session still exists: killed or just detached
                         if let Some(c) = self.client(&tab.server) {
                             let (name, sid) = (tab.name.clone(), tab.sid);
                             self.quick(&tab.server, async move {
@@ -622,7 +622,7 @@ impl DesktopApp {
                         }
                     }
                     other => {
-                        // conexão caiu: a aba fica, com o último quadro, e tenta de novo
+                        // connection dropped: the tab stays, with the last frame, and retries
                         let tab = &mut self.tabs[i];
                         tab.pending = None;
                         let attempt = match tab.state {
@@ -633,7 +633,7 @@ impl DesktopApp {
                         tab.state = TabState::Reconnecting {
                             attempt,
                             at: Instant::now() + Duration::from_secs(wait),
-                            // a causa provável, não a cadeia técnica
+                            // the likely cause, not the technical chain
                             reason: other
                                 .map(|r| errors::explain(&anyhow::anyhow!(r)).summary)
                                 .unwrap_or_default(),
@@ -645,9 +645,9 @@ impl DesktopApp {
         }
     }
 
-    // ---------- Terminais ----------
+    // ---------- Terminals ----------
 
-    /// Abre (ou mostra) a aba da sessão, indo antes para a janela/painel.
+    /// Opens (or shows) the session's tab, first switching to the window/pane.
     fn open(&mut self, server: &str, sid: u32, wid: Option<u32>, pid: Option<u32>) {
         let Some(client) = self.client(server) else { return };
         if wid.is_some() || pid.is_some() {
@@ -733,7 +733,7 @@ impl DesktopApp {
 
     fn close_tab(&mut self, id: u64) {
         if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
-            let tab = self.tabs.remove(i); // descartar o Live fecha a conexão; a sessão continua
+            let tab = self.tabs.remove(i); // dropping the Live closes the connection; the session goes on
             self.ok(t!("tab-closed", session = &tab.name, server = &tab.server));
             if let Some(n) = &mut self.notice {
                 n.reopen = Some((tab.server.clone(), tab.sid));
@@ -763,7 +763,7 @@ impl DesktopApp {
         self.focus_terminal = true;
     }
 
-    /// Roda do mouse num terminal sem mouse: histórico do painel ativo, pelo tmux.
+    /// Mouse wheel on a terminal without mouse mode: the active pane's history, through tmux.
     fn scroll(&mut self, server: &str, sid: u32, lines: i32) {
         let Some(c) = self.client(server) else { return };
         let Some(pid) = self
@@ -789,7 +789,7 @@ impl DesktopApp {
         self.focus_terminal = true;
     }
 
-    // ---------- Ações ----------
+    // ---------- Actions ----------
 
     fn run_action(&mut self, server: &str, action: Action, text: String) {
         if let Action::RemoveServer = action {
@@ -947,7 +947,7 @@ impl DesktopApp {
         );
     }
 
-    /// Nome que o tmux daria: o menor número que ainda não é nome de sessão.
+    /// The name tmux would give: the smallest number that is not yet a session name.
     fn next_session_name(&self, server: &str) -> String {
         let taken: HashSet<String> = self
             .view(server)
@@ -994,7 +994,7 @@ impl DesktopApp {
         }
     }
 
-    // ---------- Diálogo de servidor ----------
+    // ---------- Server dialog ----------
 
     fn normalized_form(form: &Server) -> Server {
         let mut s = form.clone();
@@ -1042,7 +1042,7 @@ impl DesktopApp {
         }
     }
 
-    /// Salva o servidor do diálogo (testado, ou fora do ar por escolha do usuário).
+    /// Saves the dialog's server (tested, or down by the user's choice).
     fn save_server(&mut self, server: Server) {
         let locked = self.config_error.is_some();
         let Some(Dialog::Server { editing, error, .. }) = &mut self.dialog else {
@@ -1092,7 +1092,7 @@ impl DesktopApp {
         });
     }
 
-    // ---------- Atalhos ----------
+    // ---------- Shortcuts ----------
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
         if self.dialog.is_some() {
@@ -1137,7 +1137,7 @@ impl DesktopApp {
         if hit(Key::E, cs) {
             self.focus_rail = true;
         }
-        // ações sobre o painel ativo da aba atual
+        // actions on the current tab's active pane
         if let Some((server, sid, pid, cmd)) = self.active_pane_target() {
             if hit(Key::D, cs) {
                 self.split(&server, pid, true);
@@ -1182,7 +1182,7 @@ impl DesktopApp {
         }
     }
 
-    /// Servidor, sessão e painel ativo da aba atual (alvo dos atalhos de painel).
+    /// Server, session and active pane of the current tab (target of the pane shortcuts).
     fn active_pane_target(&self) -> Option<(String, u32, u32, String)> {
         let tab = self.active_tab()?;
         let s = self.view(&tab.server)?.tree.iter().find(|s| s.session.id == tab.sid)?;
@@ -1190,7 +1190,7 @@ impl DesktopApp {
         Some((tab.server.clone(), tab.sid, p.id, p.current_command.clone()))
     }
 
-    // ---------- Trilho lateral ----------
+    // ---------- Sidebar rail ----------
 
     fn draw_sidebar(&mut self, ui: &mut egui::Ui) {
         if self.dialog.is_some() || self.help_open {
@@ -1240,7 +1240,7 @@ impl DesktopApp {
                 ui.add_space(6.0);
             }
         });
-        // Ctrl+Shift+E: o foco vai para a primeira linha do trilho; ↑↓ andam, Enter abre
+        // Ctrl+Shift+E: focus goes to the rail's first row; ↑↓ move, Enter opens
         if std::mem::take(&mut self.focus_rail) {
             let first = ui
                 .ctx()
@@ -1255,8 +1255,8 @@ impl DesktopApp {
         }
     }
 
-    /// Segundos até a próxima tentativa do servidor: um relógio só, o mais
-    /// próximo entre o do servidor e o das abas dele que estão reconectando.
+    /// Seconds until the server's next attempt: a single clock, the nearest
+    /// between the server's and those of its reconnecting tabs.
     fn server_retry_in(&self, v: &ServerView) -> u64 {
         let now = Instant::now();
         self.tabs
@@ -1279,7 +1279,7 @@ impl DesktopApp {
         todo: &mut Todo,
     ) {
         let name = v.server.name.clone();
-        // com aba reconectando, o servidor mostra o mesmo estado da aba
+        // with a reconnecting tab, the server shows the same state as the tab
         let reconnecting = !v.online()
             && self
                 .tabs
@@ -1327,7 +1327,7 @@ impl DesktopApp {
             .body(|ui| {
                 match &v.conn {
                     Conn::Offline(e) if reconnecting => {
-                        // só a linha da contagem; a causa fica na faixa da aba e na dica
+                        // only the countdown line; the cause is in the tab's banner and the tooltip
                         ui.horizontal(|ui| {
                             ui.label(
                                 RichText::new(t!("server-reconnecting-retry", secs = self.server_retry_in(v)))
@@ -1353,7 +1353,7 @@ impl DesktopApp {
                                 todo.push(Box::new(move |a| a.connect(&n)));
                             }
                         });
-                        // a causa provável, inteira; a mensagem técnica só com um clique
+                        // the likely cause, in full; the technical message only on a click
                         let key = ui.scope_id().with("err-detail");
                         let shown = ui.data(|d| d.get_temp::<bool>(key).unwrap_or(false));
                         let r = ui
@@ -1399,7 +1399,7 @@ impl DesktopApp {
                     Conn::Online => {}
                 }
                 if !sessions.is_empty() && !matches!(v.conn, Conn::Connecting) {
-                    // fora do ar: a última árvore conhecida, esmaecida
+                    // down: the last known tree, dimmed
                     if !v.online() {
                         ui.set_opacity(0.55);
                     }
@@ -1510,7 +1510,7 @@ impl DesktopApp {
                     let active_pane = w.active_pane().map(|p| (p.id, p.current_command.clone()));
                     ui.horizontal(|ui| {
                         let label = format!("{} · {}", w.window.index, w.window.name);
-                        // o destaque de janela ativa só faz sentido na sessão da aba ativa
+                        // the active-window highlight only makes sense in the active tab's session
                         let text = RichText::new(label).color(if w.window.active && active { TEXT } else { MUTED });
                         let tip = w.pane_list.first().map(|p| p.current_path.clone()).unwrap_or_default();
                         let r = ui.selectable_label(false, text).on_hover_text(tip);
@@ -1718,8 +1718,8 @@ impl DesktopApp {
         }
     }
 
-    /// Ações sobre um painel (o próprio ou o ativo da janela/sessão), com os
-    /// atalhos que agem sobre o painel ativo da aba atual.
+    /// Actions on a pane (itself or the window's/session's active one), with the
+    /// shortcuts that act on the current tab's active pane.
     fn pane_actions(&self, ui: &mut egui::Ui, server: &str, pid: u32, cmd: &str, todo: &mut Todo) {
         let hints = self.active_pane_target().is_some_and(|t| t.2 == pid);
         let srv = server.to_string();
@@ -1761,7 +1761,7 @@ impl DesktopApp {
         }
     }
 
-    // ---------- Área central ----------
+    // ---------- Central area ----------
 
     fn draw_tabs(&mut self, ui: &mut egui::Ui) {
         let mut activate = None;
@@ -1777,7 +1777,7 @@ impl DesktopApp {
                     } else {
                         t.name.clone()
                     };
-                    // aba ativa: fundo e contorno (o contorno dá 3:1 contra a tira e o próprio fundo)
+                    // active tab: fill and outline (the outline gives 3:1 against the strip and its own fill)
                     let stroke = if sel {
                         egui::Stroke::new(1.0, theme::MUTED)
                     } else {
@@ -1807,7 +1807,7 @@ impl DesktopApp {
                             })
                         });
                 }
-                // sem HTTPS: o rótulo acompanha a borda aberta do terminal
+                // no HTTPS: the label goes with the terminal's open edge
                 if let Some(t) = self.active_tab()
                     && self.tab_link(t) == Link::Exposed
                 {
@@ -1854,8 +1854,8 @@ impl DesktopApp {
             return;
         };
 
-        // faixa da queda: presa ao topo do terminal, por cima do quadro
-        // esmaecido, sem mover nada (as linhas finais continuam visíveis)
+        // drop banner: pinned to the top of the terminal, over the dimmed
+        // frame, moving nothing (the last lines stay visible)
         let tab = &self.tabs[i];
         let tab_id = tab.id;
         let banner = match &tab.state {
@@ -1872,7 +1872,7 @@ impl DesktopApp {
             }
         };
 
-        // o pedido de foco vale até o terminal recebê-lo (inclusive enquanto conecta)
+        // the focus request holds until the terminal gets it (even while connecting)
         let focus = self.focus_terminal && self.dialog.is_none() && !self.help_open;
         let font = self.font.clone();
         let link = self.tab_link(&self.tabs[i]);
@@ -1989,7 +1989,7 @@ impl DesktopApp {
             let mut any = false;
             egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                 for v in &self.servers {
-                    // agrupado por servidor; fora do ar continua listado, esmaecido
+                    // grouped by server; a server that is down stays listed, dimmed
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 22.0), egui::Sense::hover());
                         theme::link_glyph(ui.painter(), r, v.link(), time);
@@ -2058,7 +2058,7 @@ impl DesktopApp {
         }
     }
 
-    // ---------- Diálogos ----------
+    // ---------- Dialogs ----------
 
     fn draw_dialog(&mut self, ctx: &egui::Context) {
         let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid)).collect();
@@ -2115,7 +2115,7 @@ impl DesktopApp {
                                 theme::glyph_slot(ui, Link::Exposed);
                                 ui.label(RichText::new(t!("warn-http")).small().color(theme::EXPOSED));
                             });
-                            // a URL mudou: a confirmação dada para a antiga não vale para a nova
+                            // the URL changed: the confirmation given for the old one does not hold for the new one
                             if !orig_url.is_empty() && form.url.trim() != orig_url.trim() && *ack_http {
                                 *orig_url = String::new();
                                 *ack_http = false;
@@ -2251,7 +2251,7 @@ impl DesktopApp {
                                 submit = true;
                             }
                             if enter {
-                                // validação no próprio diálogo: ele não fecha com o campo vazio
+                                // validation in the dialog itself: it does not close with the field empty
                                 if ok {
                                     submit = true;
                                 } else {
@@ -2271,8 +2271,8 @@ impl DesktopApp {
                         ui.label(body.as_str());
                         ui.add_space(14.0);
                         ui.horizontal(|ui| {
-                            // confirmação destrutiva: Cancelar vem primeiro e o Enter
-                            // cancela, para um Enter do terminal não encerrar nada
+                            // destructive confirmation: Cancel comes first and Enter
+                            // cancels, so an Enter meant for the terminal kills nothing
                             let cancel = ui.button(t!("button-cancel"));
                             if cancel.clicked() || esc || enter {
                                 close = true;
@@ -2406,7 +2406,7 @@ impl DesktopApp {
                     .min_scrolled_height(max_h.min(680.0))
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                     .show(ui, |ui| {
-                        // legenda do traço de conexão, a linguagem central do app
+                        // legend of the connection line, the app's core language
                         ui.label(RichText::new(t!("help-legend")).strong());
                         ui.add_space(4.0);
                         for link in [
@@ -2448,7 +2448,15 @@ impl DesktopApp {
                             (
                                 t!("help-group-view"),
                                 vec![
-                                    ("Ctrl+Shift+C / Ctrl+Shift+V".to_string(), t!("help-key-copy-paste")),
+                                    (
+                                        if cfg!(target_os = "macos") {
+                                            "Cmd+C / Cmd+V"
+                                        } else {
+                                            "Ctrl+C / Ctrl+V"
+                                        }
+                                        .to_string(),
+                                        t!("help-key-copy-paste"),
+                                    ),
                                     (format!("{} / − / 0", shortcut("=")), t!("help-key-font")),
                                     ("F1".to_string(), t!("help-key-help")),
                                 ],
@@ -2525,7 +2533,7 @@ impl DesktopApp {
         });
     }
 
-    // ---------- Barra de status ----------
+    // ---------- Status bar ----------
 
     fn draw_status(&mut self, ui: &mut egui::Ui) {
         if self.dialog.is_some() || self.help_open {
@@ -2535,13 +2543,13 @@ impl DesktopApp {
         let mut dismiss = false;
         ui.horizontal(|ui| {
             ui.set_min_height(30.0);
-            // o resumo do link nunca sai daqui; avisos vêm depois dele
+            // the link summary never leaves this spot; notices come after it
             if let Some(tab) = self.active_tab() {
                 let link = self.tab_link(tab);
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 20.0), egui::Sense::hover());
                 theme::link_glyph(ui.painter(), r, link, time);
                 ui.label(RichText::new(format!("{} · {}", tab.server, tab.name)).color(TEXT));
-                // a versão longa de "sem HTTPS" já está na tira de abas
+                // the long form of "no HTTPS" is already in the tab strip
                 let text = if link == Link::Exposed {
                     t!("link-exposed-short")
                 } else {
@@ -2552,7 +2560,7 @@ impl DesktopApp {
                 let online = self.servers.iter().filter(|v| v.online()).count();
                 ui.label(RichText::new(t!("status-servers", online = online, total = self.servers.len())).color(MUTED));
             }
-            // avisos com "Reabrir" ficam o dobro do tempo
+            // notices with "Reopen" stay twice as long
             let notice_live = self.notice.as_ref().is_some_and(|n| {
                 n.error || n.at.elapsed() < if n.reopen.is_some() { NOTICE_OK * 2 } else { NOTICE_OK }
             });
@@ -2621,7 +2629,7 @@ impl DesktopApp {
         }
     }
 
-    /// Escolha do idioma: automático (o do sistema) ou um fixo, salvo no client.toml.
+    /// Language choice: automatic (the system's) or a fixed one, saved in client.toml.
     fn language_picker(&mut self, ui: &mut egui::Ui) {
         let saved = self.cfg.language.as_deref().and_then(Lang::from_code);
         let mut choice = saved;
@@ -2652,7 +2660,7 @@ impl DesktopApp {
     }
 }
 
-// ---------- Auxiliares de desenho ----------
+// ---------- Drawing helpers ----------
 
 fn new_server_dialog() -> Dialog {
     Dialog::Server {
@@ -2667,7 +2675,7 @@ fn new_server_dialog() -> Dialog {
     }
 }
 
-/// Nome curto do idioma, na própria língua.
+/// Short name of the language, in the language itself.
 fn short_lang(l: Lang) -> &'static str {
     match l {
         Lang::PtBr => "Português",
@@ -2675,7 +2683,7 @@ fn short_lang(l: Lang) -> &'static str {
     }
 }
 
-/// Texto de atalho num menu, só onde o atalho vale (a aba ativa).
+/// Shortcut text in a menu, only where the shortcut applies (the active tab).
 fn hint(on: bool, key: &str) -> String {
     if on { shortcut(key) } else { String::new() }
 }
@@ -2684,9 +2692,9 @@ fn rail_ids_key() -> egui::Id {
     egui::Id::unique("tmuxlive-rail-ids")
 }
 
-/// Registra uma linha do trilho (Ctrl+Shift+E foca a primeira; as setas do
-/// egui andam entre elas) e desenha um
-/// contorno de foco próprio (diferente da pílula de seleção).
+/// Registers a rail row (Ctrl+Shift+E focuses the first; egui's arrows move
+/// between them) and draws its own focus outline (different from the
+/// selection pill).
 fn rail_item(ui: &egui::Ui, r: &egui::Response) {
     ui.ctx()
         .data_mut(|d| d.get_temp_mut_or_default::<Vec<egui::Id>>(rail_ids_key()).push(r.id));
@@ -2700,7 +2708,7 @@ fn rail_item(ui: &egui::Ui, r: &egui::Response) {
     }
 }
 
-/// O que impede a URL de ser usada, já enquanto se digita (vazia ainda não é erro).
+/// What keeps the URL from being used, already while typing (empty is not an error yet).
 fn url_problem(url: &str) -> Option<String> {
     let url = url.trim();
     if url.is_empty() {
@@ -2713,13 +2721,13 @@ fn url_problem(url: &str) -> Option<String> {
     host.is_empty().then(|| t!("error-url-invalid", url = url))
 }
 
-/// Atalho com Ctrl+Shift (Cmd+Shift no macOS).
+/// Shortcut with Ctrl+Shift (Cmd+Shift on macOS).
 fn shortcut(key: &str) -> String {
     let cmd = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
     format!("{cmd}+Shift+{key}")
 }
 
-/// Erros que se resolvem editando o servidor (endereço, certificado, token).
+/// Errors that editing the server fixes (address, certificate, token).
 fn needs_edit(e: &Explained) -> bool {
     matches!(
         e.kind,
@@ -2730,7 +2738,7 @@ fn needs_edit(e: &Explained) -> bool {
     )
 }
 
-/// Programas rodando nos painéis da sessão, sem repetição, para a confirmação.
+/// Programs running in the session's panes, without repeats, for the confirmation.
 fn session_commands(s: &TreeSession) -> String {
     let mut seen: Vec<String> = Vec::new();
     for p in s.window_list.iter().flat_map(|w| &w.pane_list) {
@@ -2741,7 +2749,7 @@ fn session_commands(s: &TreeSession) -> String {
     seen.join(", ")
 }
 
-/// Abre uma URL no navegador do sistema.
+/// Opens a URL in the system browser.
 fn open_url(url: &str) {
     let cmd = if cfg!(target_os = "macos") {
         ("open", vec![url])
@@ -2753,7 +2761,7 @@ fn open_url(url: &str) {
     let _ = std::process::Command::new(cmd.0).args(cmd.1).spawn();
 }
 
-/// URL http que sai da máquina: o token trafegaria aberto.
+/// http URL that leaves the machine: the token would travel unencrypted.
 fn is_exposed(url: &str) -> bool {
     let url = url.trim();
     !url.is_empty() && Client::new(url, String::new(), None).is_ok_and(|c| !c.is_secure())
@@ -2769,7 +2777,7 @@ fn link_text(link: Link) -> String {
     }
 }
 
-/// Cor do texto do estado: só os estados que pedem atenção ganham cor.
+/// Color of the state text: only states that need attention get color.
 fn link_tone(link: Link) -> egui::Color32 {
     match link {
         Link::Secure => MUTED,
@@ -2781,8 +2789,8 @@ fn server_tooltip(v: &ServerView) -> String {
     format!("{}\n{}", v.server.url, link_text(v.link()))
 }
 
-/// Sessões de todos os servidores (os fora do ar com a última árvore conhecida),
-/// para a busca rápida.
+/// Sessions of every server (those that are down with their last known tree),
+/// for the quick switcher.
 fn palette_items(servers: &[ServerView]) -> Vec<(String, u32, String, Link)> {
     servers
         .iter()
@@ -2821,7 +2829,7 @@ fn step(ui: &mut egui::Ui, n: u32, text: &str) {
     });
 }
 
-/// Linha de código selecionável com botão de copiar.
+/// Selectable code line with a copy button.
 fn code_line(ui: &mut egui::Ui, code: &str) {
     ui.horizontal(|ui| {
         egui::Frame::new()
@@ -2862,8 +2870,8 @@ impl eframe::App for DesktopApp {
             )
             .show(ui, |ui| {
                 self.draw_sidebar(ui);
-                // clique de mouse no trilho (expandir, trocar de sessão) devolve o teclado
-                // ao terminal; o teclado no trilho (Ctrl+Shift+E) segue no trilho
+                // a mouse click in the rail (expand, switch session) gives the keyboard back
+                // to the terminal; keyboard use of the rail (Ctrl+Shift+E) stays in the rail
                 if ui.input(|i| i.pointer.any_click()) && ui.ui_contains_pointer() && self.active.is_some() {
                     self.focus_terminal = true;
                 }
@@ -2876,7 +2884,7 @@ impl eframe::App for DesktopApp {
             self.draw_help(&ctx);
         }
 
-        // atualizações periódicas, contagens regressivas e o fim dos avisos
+        // periodic refreshes, countdowns and notices expiring
         ctx.request_repaint_after(Duration::from_millis(500));
     }
 }

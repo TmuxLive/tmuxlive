@@ -1,4 +1,4 @@
-//! Autenticação por token: header `Authorization: Bearer <token>`.
+//! Token authentication: `Authorization: Bearer <token>` header.
 
 use axum::{
     Json,
@@ -11,7 +11,7 @@ use tmuxlive_proto::ErrorBody;
 
 use crate::AppState;
 
-/// Comparação em tempo constante (para não vazar o token por timing).
+/// Constant-time comparison (so the token does not leak through timing).
 fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
@@ -29,11 +29,11 @@ pub async fn require_auth(State(state): State<AppState>, req: Request, next: Nex
     match bearer(req.headers()) {
         Some(t) if ct_eq(t.as_bytes(), state.token.as_bytes()) => next.run(req).await,
         _ => {
-            tracing::warn!(path = %req.uri().path(), "requisição não autorizada");
-            // atraso simples contra força bruta
+            tracing::warn!(path = %req.uri().path(), "unauthorized request");
+            // simple delay against brute force
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
             let body = ErrorBody {
-                error: "não autorizado".into(),
+                error: "unauthorized".into(),
             };
             (StatusCode::UNAUTHORIZED, Json(body)).into_response()
         }

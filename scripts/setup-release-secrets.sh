@@ -198,27 +198,27 @@ finish() {
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
-# Configura as chaves e os secrets usados pelo workflow de release do TmuxLive
-# (.github/workflows/release.yml). Rode a partir da raiz do repositório:
+# Sets up the keys and secrets used by the TmuxLive release workflow
+# (.github/workflows/release.yml). Run it from the repository root:
 #   bash scripts/setup-release-secrets.sh
-# Pode ser interrompido e rodado de novo: pula o que já está configurado.
+# It can be interrupted and run again: it skips whatever is already set up.
 
 REPO="TmuxLive/tmuxlive"
 TAP_REPO="TmuxLive/homebrew-tap"
 KEY_DIR="${TMUXLIVE_KEY_DIR:-$HOME/.local/share/tmuxlive-release-keys}"
 
-# Lista de secrets do repositório (atualizada sob demanda).
+# Repository secrets list (refreshed on demand).
 secret_exists() {
   gh secret list -R "$REPO" --json name -q '.[].name' 2>/dev/null | grep -qx "$1"
 }
 
-# "keep" se o secret já existe e o usuário não quer regenerar.
+# "keep" if the secret already exists and the user does not want to regenerate it.
 keep_existing() {
   local name="$1" what="$2"
   if secret_exists "$name"; then
-    note "o secret $name já existe."
-    if confirm "Gerar $what de novo (substitui o atual)?"; then return 1; fi
-    say "mantendo o $name atual."
+    note "secret $name already exists."
+    if confirm "Generate $what again (replaces the current one)?"; then return 1; fi
+    say "keeping the current $name."
     return 0
   fi
   return 1
@@ -230,180 +230,180 @@ run_wizard() {
 
 TOTAL_STAGES=8
 
-banner "TmuxLive · chaves e secrets de release"
+banner "TmuxLive · release keys and secrets"
 
 # ── 1 ────────────────────────────────────────────────────────────────────
-stage "Pré-requisitos"
-say "Conferindo ferramentas, login no GitHub e o repositório."
+stage "Prerequisites"
+say "Checking tools, the GitHub login and the repository."
 for cmd in gh openssl gpg ssh-keygen ssh git base64; do
-  command -v "$cmd" >/dev/null 2>&1 || die "falta o comando '$cmd'"
+  command -v "$cmd" >/dev/null 2>&1 || die "missing command '$cmd'"
 done
-openssl version | grep -q '^OpenSSL [3-9]' || die "é preciso OpenSSL 3+ (encontrado: $(openssl version))"
-gh auth status >/dev/null 2>&1 || die "faça login antes: gh auth login"
+openssl version | grep -q '^OpenSSL [3-9]' || die "OpenSSL 3+ is required (found: $(openssl version))"
+gh auth status >/dev/null 2>&1 || die "log in first: gh auth login"
 [[ -f keys/release-signing.pub && -f .github/workflows/release.yml ]] ||
-  die "rode este script na raiz do repositório tmuxlive"
+  die "run this script from the root of the tmuxlive repository"
 current_repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)
-[[ "$current_repo" == "$REPO" ]] || die "o remote 'origin' aponta para '$current_repo', esperado $REPO"
+[[ "$current_repo" == "$REPO" ]] || die "remote 'origin' points to '$current_repo', expected $REPO"
 role=$(gh api "user/memberships/orgs/TmuxLive" -q .role 2>/dev/null || true)
-[[ "$role" == "admin" ]] || die "sua conta precisa ser admin da organização TmuxLive (papel atual: ${role:-nenhum})"
-step "gh logado e admin da organização TmuxLive"
+[[ "$role" == "admin" ]] || die "your account must be an admin of the TmuxLive organization (current role: ${role:-none})"
+step "gh logged in and admin of the TmuxLive organization"
 mkdir -p "$KEY_DIR" && chmod 700 "$KEY_DIR"
 ENV_FILE="$KEY_DIR/wizard.env"
-step "chaves privadas ficarão em: $KEY_DIR (permissão 700)"
-note "para usar outra pasta, rode com TMUXLIVE_KEY_DIR=/caminho"
-pause "Enter para continuar"
+step "private keys will live in: $KEY_DIR (mode 700)"
+note "to use another directory, run with TMUXLIVE_KEY_DIR=/path"
+pause "Enter to continue"
 
 # ── 2 ────────────────────────────────────────────────────────────────────
-stage "Chave de assinatura das releases (Ed25519)"
-say "Assina o SHA256SUMS de cada release. A parte pública vai embutida nos"
-say "binários: o auto-update só aceita releases assinadas por esta chave."
-warn "Se esta chave for PERDIDA ou TROCADA, as instalações existentes deixam"
-warn "de se atualizar sozinhas (precisarão ser reinstaladas)."
+stage "Release signing key (Ed25519)"
+say "Signs each release's SHA256SUMS. The public half is embedded in the"
+say "binaries: auto-update only accepts releases signed with this key."
+warn "If this key is LOST or REPLACED, existing installs stop updating"
+warn "themselves (they will need to be reinstalled)."
 release_key="$KEY_DIR/release-signing.pem"
-if ! keep_existing RELEASE_SIGNING_KEY "a chave de assinatura"; then
-  if [[ -f "$release_key" ]] && ! confirm "Já existe $release_key. Criar uma chave NOVA mesmo assim?"; then
-    say "reutilizando a chave existente."
+if ! keep_existing RELEASE_SIGNING_KEY "the signing key"; then
+  if [[ -f "$release_key" ]] && ! confirm "$release_key already exists. Create a NEW key anyway?"; then
+    say "reusing the existing key."
   else
     (umask 077 && openssl genpkey -algorithm ed25519 -out "$release_key")
-    step "chave gerada em $release_key"
+    step "key generated in $release_key"
   fi
   set_secret RELEASE_SIGNING_KEY "$(cat "$release_key")"
 fi
 if [[ -f "$release_key" ]]; then
   openssl pkey -in "$release_key" -pubout -outform DER | tail -c 32 | base64 | tr -d '\n' > keys/release-signing.pub
   printf '\n' >> keys/release-signing.pub
-  printf '  %s✓ wrote%s chave pública → keys/release-signing.pub\n' "$GREEN" "$RESET"
+  printf '  %s✓ wrote%s public key → keys/release-signing.pub\n' "$GREEN" "$RESET"
 else
-  warn "a chave privada não está em $release_key; keys/release-signing.pub não foi alterado"
+  warn "the private key is not in $release_key; keys/release-signing.pub was not changed"
 fi
-pause "Enter para continuar"
+pause "Enter to continue"
 
 # ── 3 ────────────────────────────────────────────────────────────────────
-stage "Chave GPG dos repositórios apt/dnf/Flatpak"
-say "Assina os índices dos repositórios e os .rpm. Fica num chaveiro separado"
-say "($KEY_DIR/gnupg), sem senha, pois só o CI a usa (o secret é criptografado)."
+stage "GPG key for the apt/dnf/Flatpak repositories"
+say "Signs the repository indexes and the .rpm files. It lives in a separate"
+say "keyring ($KEY_DIR/gnupg), without a passphrase, since only CI uses it (the secret is encrypted)."
 gnupg_home="$KEY_DIR/gnupg"
 mkdir -p "$gnupg_home" && chmod 700 "$gnupg_home"
 gpg_fpr() { GNUPGHOME="$gnupg_home" gpg --list-secret-keys --with-colons 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }'; }
-if ! keep_existing GPG_PRIVATE_KEY "a chave GPG"; then
-  if [[ -z "$(gpg_fpr)" ]] || confirm "Já existe uma chave GPG em $gnupg_home. Criar uma NOVA?"; then
+if ! keep_existing GPG_PRIVATE_KEY "the GPG key"; then
+  if [[ -z "$(gpg_fpr)" ]] || confirm "A GPG key already exists in $gnupg_home. Create a NEW one?"; then
     GNUPGHOME="$gnupg_home" gpg --batch --quiet --passphrase '' \
       --quick-gen-key "TmuxLive Packages (https://github.com/TmuxLive/tmuxlive)" rsa4096 sign 5y
-    step "chave GPG gerada (RSA 4096, válida por 5 anos)"
+    step "GPG key generated (RSA 4096, valid for 5 years)"
   fi
   set_secret GPG_PRIVATE_KEY "$(GNUPGHOME="$gnupg_home" gpg --batch --armor --export-secret-keys "$(gpg_fpr)")"
 fi
 if [[ -n "$(gpg_fpr)" ]]; then
   GNUPGHOME="$gnupg_home" gpg --batch --yes --armor --export "$(gpg_fpr)" > keys/packages.asc
-  printf '  %s✓ wrote%s chave pública → keys/packages.asc (%s)\n' "$GREEN" "$RESET" "$(gpg_fpr)"
+  printf '  %s✓ wrote%s public key → keys/packages.asc (%s)\n' "$GREEN" "$RESET" "$(gpg_fpr)"
 fi
 GNUPGHOME="$gnupg_home" gpgconf --kill gpg-agent 2>/dev/null || true
-pause "Enter para continuar"
+pause "Enter to continue"
 
 # ── 4 ────────────────────────────────────────────────────────────────────
-stage "Backup das chaves (manual)"
-say "O GitHub não deixa ler secrets de volta. Guarde uma cópia destes arquivos"
-say "num lugar seguro (gerenciador de senhas, cofre, mídia offline):"
-step "$KEY_DIR/release-signing.pem   (assinatura das releases — a mais importante)"
-step "$KEY_DIR/gnupg/                (chave GPG dos repositórios)"
-note "dica: tar -czf tmuxlive-keys.tgz -C \"$(dirname "$KEY_DIR")\" \"$(basename "$KEY_DIR")\""
-until confirm "Fez o backup das chaves?"; do
-  warn "sem backup, perder esta máquina significa perder a capacidade de publicar atualizações."
+stage "Key backup (manual)"
+say "GitHub does not let you read secrets back. Keep a copy of these files"
+say "somewhere safe (password manager, vault, offline media):"
+step "$KEY_DIR/release-signing.pem   (release signing, the most important one)"
+step "$KEY_DIR/gnupg/                (repository GPG key)"
+note "tip: tar -czf tmuxlive-keys.tgz -C \"$(dirname "$KEY_DIR")\" \"$(basename "$KEY_DIR")\""
+until confirm "Did you back up the keys?"; do
+  warn "without a backup, losing this machine means losing the ability to publish updates."
 done
 
 # ── 5 ────────────────────────────────────────────────────────────────────
 stage "Homebrew tap (macOS)"
-say "O workflow publica a fórmula em $TAP_REPO usando uma deploy key."
+say "The workflow publishes the formula to $TAP_REPO with a deploy key."
 if ! gh repo view "$TAP_REPO" >/dev/null 2>&1; then
-  if confirm "Criar o repositório público $TAP_REPO?"; then
+  if confirm "Create the public repository $TAP_REPO?"; then
     gh repo create "$TAP_REPO" --public --add-readme \
-      --description "Fórmulas do Homebrew do TmuxLive: brew install tmuxlive/tap/tmuxlive" >/dev/null
-    step "repositório $TAP_REPO criado"
+      --description "TmuxLive Homebrew formulae: brew install tmuxlive/tap/tmuxlive" >/dev/null
+    step "repository $TAP_REPO created"
   else
-    SKIPPED+=("Homebrew: repositório $TAP_REPO não criado")
+    SKIPPED+=("Homebrew: repository $TAP_REPO not created")
   fi
 fi
 tap_ready=false
 if gh repo view "$TAP_REPO" >/dev/null 2>&1; then
   tap_ready=true
-  # Um tap privado não funciona para quem instala com `brew install`.
+  # A private tap does not work for people installing with `brew install`.
   if [[ "$(gh repo view "$TAP_REPO" --json visibility -q .visibility)" != "PUBLIC" ]]; then
-    warn "$TAP_REPO está PRIVADO: o Homebrew dos usuários não consegue baixar a fórmula."
-    if confirm "Tornar $TAP_REPO público?"; then
+    warn "$TAP_REPO is PRIVATE: users' Homebrew cannot download the formula."
+    if confirm "Make $TAP_REPO public?"; then
       gh repo edit "$TAP_REPO" --visibility public --accept-visibility-change-consequences >/dev/null
-      step "$TAP_REPO agora é público"
+      step "$TAP_REPO is now public"
     else
-      SKIPPED+=("Homebrew: $TAP_REPO continua privado (brew install não vai funcionar)")
+      SKIPPED+=("Homebrew: $TAP_REPO is still private (brew install will not work)")
     fi
   fi
-  # A organização pode proibir deploy keys em todos os repositórios.
+  # The organization may forbid deploy keys in all repositories.
   if [[ "$(gh api orgs/TmuxLive -q .deploy_keys_enabled_for_repositories 2>/dev/null)" == "false" ]]; then
-    warn "A organização TmuxLive está com deploy keys DESATIVADAS."
-    say "O workflow usa uma deploy key (acesso só ao $TAP_REPO, com escrita) para"
-    say "publicar a fórmula. Ativar a política só permite que admins criem deploy keys;"
-    say "nenhuma chave existente muda."
-    if confirm "Permitir deploy keys nos repositórios da organização TmuxLive?"; then
+    warn "The TmuxLive organization has deploy keys DISABLED."
+    say "The workflow uses a deploy key (write access to $TAP_REPO only) to"
+    say "publish the formula. Enabling the policy only lets admins create deploy keys;"
+    say "no existing key changes."
+    if confirm "Allow deploy keys in the TmuxLive organization's repositories?"; then
       if gh api -X PATCH orgs/TmuxLive -F deploy_keys_enabled_for_repositories=true >/dev/null 2>&1; then
-        step "deploy keys permitidas na organização"
+        step "deploy keys allowed in the organization"
       else
-        warn "não foi possível mudar pela API. Ative a política de deploy keys nas"
-        warn "configurações da organização e rode o script de novo."
+        warn "could not change it through the API. Enable the deploy keys policy in"
+        warn "the organization settings and run the script again."
         open_url "https://github.com/organizations/TmuxLive/settings"
         tap_ready=false
       fi
     else
       tap_ready=false
     fi
-    [[ "$tap_ready" == true ]] || SKIPPED+=("Homebrew: deploy keys desativadas na organização; o job do Homebrew será pulado")
+    [[ "$tap_ready" == true ]] || SKIPPED+=("Homebrew: deploy keys disabled in the organization; the Homebrew job will be skipped")
   fi
 fi
-if [[ "$tap_ready" == true ]] && ! keep_existing HOMEBREW_TAP_DEPLOY_KEY "a deploy key do tap"; then
+if [[ "$tap_ready" == true ]] && ! keep_existing HOMEBREW_TAP_DEPLOY_KEY "the tap deploy key"; then
   tap_key="$KEY_DIR/homebrew-tap-deploy"
   rm -f "$tap_key" "$tap_key.pub"
   ssh-keygen -q -t ed25519 -N "" -C "tmuxlive release workflow" -f "$tap_key"
   if gh repo deploy-key add "$tap_key.pub" -R "$TAP_REPO" --allow-write \
       --title "tmuxlive release workflow ($(date +%F))" >/dev/null; then
-    step "deploy key com escrita adicionada em $TAP_REPO"
+    step "write deploy key added to $TAP_REPO"
     set_secret HOMEBREW_TAP_DEPLOY_KEY "$(cat "$tap_key")"
   else
-    SKIPPED+=("Homebrew: o GitHub recusou a deploy key; rode o script de novo depois de corrigir")
+    SKIPPED+=("Homebrew: GitHub refused the deploy key; run the script again after fixing it")
   fi
 fi
-pause "Enter para continuar"
+pause "Enter to continue"
 
 # ── 6 ────────────────────────────────────────────────────────────────────
-stage "Conta no AUR (Arch Linux, manual)"
-say "Os pacotes tmuxlive-bin e tmuxlive-server-bin são publicados no AUR com"
-say "a sua conta de mantenedor."
+stage "AUR account (Arch Linux, manual)"
+say "The tmuxlive-bin and tmuxlive-server-bin packages are published to the AUR"
+say "with your maintainer account."
 do_aur=true
-if secret_exists AUR_SSH_PRIVATE_KEY && ! confirm "O AUR já está configurado. Reconfigurar?"; then
+if secret_exists AUR_SSH_PRIVATE_KEY && ! confirm "The AUR is already set up. Set it up again?"; then
   do_aur=false
-  say "mantendo a configuração atual do AUR."
-elif ! confirm "Configurar o AUR agora? (pode pular e rodar de novo depois)"; then
+  say "keeping the current AUR setup."
+elif ! confirm "Set up the AUR now? (you can skip and run again later)"; then
   do_aur=false
-  SKIPPED+=("AUR: rode o script de novo para configurar (os jobs do AUR são pulados até lá)")
+  SKIPPED+=("AUR: run the script again to set it up (the AUR jobs are skipped until then)")
 else
   open_url "https://aur.archlinux.org/register"
-  step "Crie a conta (ou entre, se já tiver uma) e confirme o e-mail."
-  ask AUR_USERNAME "Seu usuário do AUR:"
-  ask AUR_EMAIL "E-mail usado nos commits do AUR:"
+  step "Create the account (or log in, if you have one) and confirm the email."
+  ask AUR_USERNAME "Your AUR username:"
+  ask AUR_EMAIL "Email used in the AUR commits:"
   write_env AUR_USERNAME "$AUR_USERNAME"
   write_env AUR_EMAIL "$AUR_EMAIL"
 fi
-[[ "$do_aur" == true ]] && pause "Enter para continuar"
+[[ "$do_aur" == true ]] && pause "Enter to continue"
 
 # ── 7 ────────────────────────────────────────────────────────────────────
-stage "Chave SSH do AUR"
+stage "AUR SSH key"
 if [[ "$do_aur" != true ]]; then
-  note "AUR pulado."
+  note "AUR skipped."
 else
   aur_key="$KEY_DIR/aur"
   [[ -f "$aur_key" ]] || ssh-keygen -q -t ed25519 -N "" -C "tmuxlive AUR ($AUR_USERNAME)" -f "$aur_key"
-  say "Cole esta chave pública no campo 'SSH Public Key' da sua conta:"
+  say "Paste this public key into your account's 'SSH Public Key' field:"
   printf '\n    %s%s%s\n\n' "$BOLD" "$(cat "$aur_key.pub")" "$RESET"
   open_url "https://aur.archlinux.org/account/$AUR_USERNAME/edit"
-  step "Em 'My Account', cole a chave em 'SSH Public Key', informe a senha atual e clique 'Update'."
-  pause "Enter depois de salvar no AUR"
+  step "In 'My Account', paste the key into 'SSH Public Key', enter your current password and click 'Update'."
+  pause "Enter after saving it on the AUR"
   aur_ok=false
   while true; do
     if ssh -i "$aur_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
@@ -411,49 +411,48 @@ else
       aur_ok=true
       break
     fi
-    warn "o AUR ainda não aceitou a chave."
-    confirm "Tentar de novo?" || break
+    warn "the AUR has not accepted the key yet."
+    confirm "Try again?" || break
   done
   if [[ "$aur_ok" == true ]]; then
-    step "acesso SSH ao AUR confirmado"
+    step "SSH access to the AUR confirmed"
     set_secret AUR_SSH_PRIVATE_KEY "$(cat "$aur_key")"
     set_secret AUR_USERNAME "$AUR_USERNAME"
     set_secret AUR_EMAIL "$AUR_EMAIL"
   else
-    SKIPPED+=("AUR: chave SSH não confirmada; rode o script de novo")
+    SKIPPED+=("AUR: SSH key not confirmed; run the script again")
   fi
 fi
-pause "Enter para continuar"
+pause "Enter to continue"
 
 # ── 8 ────────────────────────────────────────────────────────────────────
-stage "GitHub Pages (repositórios apt/dnf/Flatpak)"
-say "O site https://tmuxlive.github.io/tmuxlive/ é publicado pelo workflow."
+stage "GitHub Pages (apt/dnf/Flatpak repositories)"
+say "The https://tmuxlive.github.io/tmuxlive/ site is published by the workflow."
 if gh api "repos/$REPO/pages" >/dev/null 2>&1; then
   gh api -X PUT "repos/$REPO/pages" -f build_type=workflow >/dev/null
-  step "Pages já existia; fonte ajustada para GitHub Actions"
+  step "Pages already existed; source set to GitHub Actions"
 else
   gh api -X POST "repos/$REPO/pages" -f build_type=workflow >/dev/null
-  step "Pages ativado com fonte GitHub Actions"
+  step "Pages enabled with GitHub Actions as the source"
 fi
-# O deploy roda a partir das tags de versão; por padrão o ambiente
-# github-pages só aceita o branch padrão.
+# Deploys also run from version tags; by default the github-pages
+# environment only accepts the default branch.
 if ! gh api "repos/$REPO/environments/github-pages/deployment-branch-policies" \
     -q '.branch_policies[] | select(.type == "tag" and .name == "v*") | .name' 2>/dev/null | grep -q .; then
   gh api -X POST "repos/$REPO/environments/github-pages/deployment-branch-policies" \
     -f name='v*' -f type=tag >/dev/null
-  step "tags v* autorizadas a publicar no ambiente github-pages"
+  step "v* tags allowed to publish to the github-pages environment"
 fi
-pause "Enter para ver o resumo"
+pause "Enter to see the summary"
 
 finish
-say "Secrets no repositório $REPO:"
+say "Secrets in repository $REPO:"
 gh secret list -R "$REPO" | sed 's/^/    /'
 printf '\n'
-say "Próximo passo: commitar as chaves PÚBLICAS (as privadas nunca entram no git):"
+say "Next step: commit the PUBLIC keys (the private ones never go into git):"
 note "  git add keys/release-signing.pub keys/packages.asc"
-note "  git commit -m 'Chaves públicas de release' && git push"
-say "Depois disso, publique uma versão:"
-note "  git tag v\$(versão do Cargo.toml) && git push origin --tags"
+note "  git commit -m 'Release public keys' && git push"
+say "After that, every merge to main publishes a release (see auto-release.yml)."
 printf '\n'
 }
 

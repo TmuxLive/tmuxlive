@@ -1,4 +1,4 @@
-//! Rotas REST + WebSocket.
+//! REST + WebSocket routes.
 
 use axum::{
     Json, Router,
@@ -80,11 +80,7 @@ pub fn router(state: AppState) -> Router<AppState> {
 // ---------- Geral ----------
 
 async fn info(State(st): State<AppState>) -> ApiResult {
-    let version = st
-        .tmux
-        .version()
-        .await
-        .unwrap_or_else(|e| format!("indisponível ({e})"));
+    let version = st.tmux.version().await.unwrap_or_else(|e| format!("unavailable ({e})"));
     ok(Info {
         tmux: version,
         server: env!("CARGO_PKG_VERSION").into(),
@@ -95,7 +91,7 @@ async fn tree(State(st): State<AppState>) -> ApiResult {
     ok(st.tmux.tree().await?)
 }
 
-// ---------- Sessões ----------
+// ---------- Sessions ----------
 
 async fn list_sessions(State(st): State<AppState>) -> ApiResult {
     ok(st.tmux.list_sessions().await?)
@@ -149,7 +145,7 @@ async fn kill_window(State(st): State<AppState>, Path(wid): Path<u32>) -> ApiRes
     done()
 }
 
-// ---------- Painéis ----------
+// ---------- Panes ----------
 
 #[derive(Deserialize)]
 struct CaptureQuery {
@@ -200,7 +196,7 @@ async fn capture_pane(State(st): State<AppState>, Path(pid): Path<u32>, Query(q)
     Ok(([("content-type", "text/plain; charset=utf-8")], text).into_response())
 }
 
-// ---------- Terminal ao vivo ----------
+// ---------- Live terminal ----------
 
 #[derive(Deserialize)]
 struct AttachQuery {
@@ -216,16 +212,16 @@ async fn attach(
 ) -> Response {
     st.tmux.ensure_exit_guard(true).await;
     if !st.tmux.has_session(sid).await {
-        return ApiError(TmuxError::NotFound(format!("sessão ${sid}"))).into_response();
+        return ApiError(TmuxError::NotFound(format!("session ${sid}"))).into_response();
     }
     let tmux = st.tmux.clone();
     let active = st.activity.enter();
     let (cols, rows) = (q.cols.unwrap_or(120), q.rows.unwrap_or(32));
     ws.on_upgrade(move |socket| async move {
-        let _active = active; // conta este terminal enquanto ele estiver aberto
+        let _active = active; // counts this terminal while it is open
         tracing::info!(session = sid, "cliente anexado");
         if let Err(e) = terminal::bridge(socket, tmux, sid, cols, rows).await {
-            tracing::warn!(session = sid, "erro no terminal: {e:#}");
+            tracing::warn!(session = sid, "terminal error: {e:#}");
         }
         tracing::info!(session = sid, "cliente desanexado");
     })

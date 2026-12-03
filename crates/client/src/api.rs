@@ -1,4 +1,4 @@
-//! Cliente HTTP da API do `tmuxlive-server`.
+//! HTTP client for the `tmuxlive-server` API.
 
 use anyhow::{Context, Result, anyhow, bail};
 use reqwest::{Method, StatusCode};
@@ -8,9 +8,9 @@ use tmuxlive_proto::*;
 use crate::{errors::Problem, t};
 use url::Url;
 
-/// Service token do Cloudflare Access, para servidores atrás de um Cloudflare
-/// Tunnel protegido por Access. Vai nos headers `CF-Access-Client-Id` e
-/// `CF-Access-Client-Secret` de toda requisição (HTTP e WebSocket).
+/// Cloudflare Access service token, for servers behind a Cloudflare Tunnel
+/// protected by Access. It goes in the `CF-Access-Client-Id` and
+/// `CF-Access-Client-Secret` headers of every request (HTTP and WebSocket).
 #[derive(Clone, Debug)]
 pub struct CfAccess {
     pub client_id: String,
@@ -21,7 +21,7 @@ impl CfAccess {
     pub const ID_HEADER: &str = "CF-Access-Client-Id";
     pub const SECRET_HEADER: &str = "CF-Access-Client-Secret";
 
-    /// Pares (header, valor); o segredo vai marcado como sensível.
+    /// (header, value) pairs; the secret is marked as sensitive.
     pub fn headers(&self) -> Result<Vec<(&'static str, reqwest::header::HeaderValue)>> {
         let id =
             reqwest::header::HeaderValue::from_str(self.client_id.trim()).with_context(|| t!("error-cf-id-invalid"))?;
@@ -58,8 +58,8 @@ impl Client {
         let http = reqwest::Client::builder()
             .user_agent(concat!("tmuxlive/", env!("CARGO_PKG_VERSION")))
             .default_headers(headers)
-            // o servidor nunca redireciona; um redirect é o login do Cloudflare
-            // Access, e segui-lo levaria o token e o segredo a outro host
+            // the server never redirects; a redirect is the Cloudflare Access
+            // login, and following it would send the token and secret to another host
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(std::time::Duration::from_secs(10))
             .timeout(std::time::Duration::from_secs(30))
@@ -148,7 +148,7 @@ impl Client {
         self.json(Method::GET, "api/tree", None::<&()>).await
     }
 
-    // ---------- Sessões ----------
+    // ---------- Sessions ----------
 
     pub async fn new_session(&self, b: &NewSession) -> Result<u32> {
         Ok(self.json::<Created>(Method::POST, "api/sessions", Some(b)).await?.id)
@@ -196,7 +196,7 @@ impl Client {
             .await
     }
 
-    // ---------- Painéis ----------
+    // ---------- Panes ----------
 
     pub async fn split(&self, pid: u32, b: &Split) -> Result<u32> {
         Ok(self
@@ -215,8 +215,8 @@ impl Client {
             .await
     }
 
-    /// Rola o histórico do painel (`lines > 0` volta). Servidores anteriores à
-    /// v0.5 não têm esta rota e respondem com erro.
+    /// Scrolls the pane's history (`lines > 0` goes back). Servers older than
+    /// v0.5 lack this route and answer with an error.
     pub async fn scroll(&self, pid: u32, lines: i32) -> Result<()> {
         self.unit(
             Method::POST,
@@ -250,7 +250,7 @@ impl Client {
     }
 
     pub fn is_secure(&self) -> bool {
-        // HTTPS, ou um endereço de loopback (o token não sai da máquina)
+        // HTTPS, or a loopback address (the token never leaves the machine)
         self.base.scheme() == "https"
             || match self.base.host() {
                 Some(url::Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
@@ -261,8 +261,8 @@ impl Client {
     }
 }
 
-/// O Access responde a quem não tem credencial válida com um redirect para a
-/// página de login (`<time>.cloudflareaccess.com` ou `/cdn-cgi/access/...`).
+/// Access answers anyone without valid credentials with a redirect to the
+/// login page (`<team>.cloudflareaccess.com` or `/cdn-cgi/access/...`).
 fn is_access_login(res: &reqwest::Response) -> bool {
     let Some(loc) = res
         .headers()
@@ -281,14 +281,14 @@ mod tests {
 
     #[test]
     fn urls() {
-        let c = Client::new("https://vps.exemplo.com/tmux", "t".into(), None).unwrap();
+        let c = Client::new("https://vps.example.com/tmux", "t".into(), None).unwrap();
         assert_eq!(
             c.url("api/tree").unwrap().as_str(),
-            "https://vps.exemplo.com/tmux/api/tree"
+            "https://vps.example.com/tmux/api/tree"
         );
         assert_eq!(
             c.attach_url(3, 80, 24).unwrap().as_str(),
-            "wss://vps.exemplo.com/tmux/ws/attach/3?cols=80&rows=24"
+            "wss://vps.example.com/tmux/ws/attach/3?cols=80&rows=24"
         );
         let c = Client::new("http://127.0.0.1:7681", "t".into(), None).unwrap();
         assert!(
@@ -319,6 +319,6 @@ mod tests {
         assert_eq!(h[0].1, "abc.access");
         assert_eq!(h[1].1, "s3cr3t");
         assert!(h[1].1.is_sensitive());
-        assert!(Client::new("https://tmux.exemplo.com", "t".into(), Some(a)).is_ok());
+        assert!(Client::new("https://tmux.example.com", "t".into(), Some(a)).is_ok());
     }
 }

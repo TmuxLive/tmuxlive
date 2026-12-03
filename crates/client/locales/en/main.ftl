@@ -167,10 +167,10 @@ help-key-palette = Go to any session
 help-key-new-session = New session on the current server
 help-key-close-tab = Close the tab (the session keeps running)
 help-key-cycle = Previous / next tab
-help-key-copy-paste = Copy selection / paste
+help-key-copy-paste = Copy the selection / paste
 help-key-font = Larger, smaller, default font
 help-key-help = Open and close this help
-help-mouse = Drag to select text; double-click selects a word. The mouse wheel scrolls the pane history. Ctrl+V goes to the program in the terminal; to paste, use Ctrl+Shift+V. To switch panes, click one in the sidebar or use the tmux prefix (with tmux mouse on, clicking in the terminal works too).
+help-mouse = Drag to select text; double-click selects a word. The mouse wheel scrolls the pane history. Ctrl+C copies when text is selected and interrupts the program when nothing is; Ctrl+V pastes (Ctrl+Shift+C/V and Shift+Insert also work). To switch panes, click one in the sidebar or use the tmux prefix (with tmux mouse on, clicking in the terminal works too).
 help-config = Saved servers in
 help-docs = Documentation
 
@@ -240,7 +240,7 @@ error-config-read = reading { $path }
 error-config-write = writing { $path }
 error-runtime = could not start the runtime
 
-## Rodada 2 da crítica
+## Critique round 2
 
 tab-ended-killed = session “{ $session }” was killed on the server
 tab-ended-detached = “{ $session }” was detached (by another client or the tmux prefix); the session keeps running on the server

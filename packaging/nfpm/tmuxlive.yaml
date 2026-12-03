@@ -1,6 +1,6 @@
-# Pacotes deb/rpm/archlinux do app TmuxLive. Variáveis: VERSION, ARCH (amd64|arm64)
-# e, para assinar o rpm, RPM_SIGNING_KEY_FILE. O binário vem de pkg-bin/.
-# Wayland, X11 e OpenGL são carregados em tempo de execução (dlopen).
+# deb/rpm/archlinux packages for the TmuxLive app. Variables: VERSION, ARCH (amd64|arm64)
+# and, to sign the rpm, RPM_SIGNING_KEY_FILE. The binary comes from pkg-bin/.
+# Wayland, X11 and OpenGL are loaded at runtime (dlopen).
 name: tmuxlive
 arch: ${ARCH}
 platform: linux
@@ -13,9 +13,9 @@ vendor: TmuxLive
 homepage: https://github.com/TmuxLive/tmuxlive
 license: MIT
 description: |
-  TmuxLive: as sessões tmux das suas VPS numa janela.
-  Servidores, sessões, janelas e painéis na barra lateral e terminais ao vivo
-  em abas, sem SSH: fala com o tmuxlive-server por HTTPS.
+  TmuxLive: the tmux sessions of your VPSes in one window.
+  Servers, sessions, windows and panes in the sidebar and live terminals in
+  tabs, without SSH: it talks to tmuxlive-server over HTTPS.
 overrides:
   deb:
     depends: [libc6 (>= 2.35), libegl1, libxkbcommon0]

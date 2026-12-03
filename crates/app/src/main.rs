@@ -1,9 +1,9 @@
-//! `tmuxlive`: o app do TmuxLive.
+//! `tmuxlive`: the TmuxLive app.
 //!
-//! Mostra os servidores salvos em `client.toml` com
-//! suas sessões, janelas e painéis, e abre as sessões em abas de terminal.
+//! Shows the servers saved in `client.toml` with their sessions, windows and
+//! panes, and opens sessions in terminal tabs.
 
-// no Windows, não abre uma janela de console junto com o app
+// on Windows, do not open a console window along with the app
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
@@ -21,7 +21,7 @@ fn main() -> eframe::Result {
         println!("tmuxlive {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
-    // idioma: o escolhido no app (client.toml) ou o do sistema
+    // language: the one chosen in the app (client.toml) or the system's
     let saved = tmuxlive_client::config::load().ok().and_then(|c| c.language);
     i18n::set(i18n::resolve(saved.as_deref()));
 
@@ -30,7 +30,7 @@ fn main() -> eframe::Result {
         .worker_threads(2)
         .build()
         .unwrap_or_else(|e| panic!("{}: {e}", t!("error-runtime")));
-    // a interface roda nesta thread; `Live::open` usa tokio::spawn daqui
+    // the interface runs on this thread; `Live::open` calls tokio::spawn from here
     let _guard = rt.enter();
     let handle = rt.handle().clone();
 

@@ -1,11 +1,11 @@
-# Chaves públicas do TmuxLive
+# TmuxLive public keys
 
-- `release-signing.pub`: chave pública **Ed25519** (32 bytes, base64) que
-  assina o `SHA256SUMS` de cada release. Ela é embutida nos binários e o
-  auto-update recusa qualquer atualização sem assinatura válida. Enquanto o
-  arquivo contiver `NAO-CONFIGURADA`, o auto-update fica desativado.
-- `packages.asc`: chave pública **GPG** dos repositórios apt, dnf e Flatpak.
+- `release-signing.pub`: **Ed25519** public key (32 bytes, base64) that signs
+  each release's `SHA256SUMS`. It is embedded in the binaries, and auto-update
+  refuses any update without a valid signature. While the file contains
+  `NAO-CONFIGURADA`, auto-update is disabled.
+- `packages.asc`: **GPG** public key for the apt, dnf and Flatpak repositories.
 
-As chaves privadas correspondentes ficam apenas nos secrets do GitHub
-Actions (`RELEASE_SIGNING_KEY`, `GPG_PRIVATE_KEY`). Para gerá-las, rode
+The matching private keys live only in GitHub Actions secrets
+(`RELEASE_SIGNING_KEY`, `GPG_PRIVATE_KEY`). To generate them, run
 `scripts/setup-release-secrets.sh`.

@@ -1,7 +1,7 @@
-//! Tipos trocados entre `tmuxlive-server` e o cliente `tmuxlive`.
+//! Types exchanged between `tmuxlive-server` and the `tmuxlive` app.
 //!
-//! IDs são os números dos IDs únicos do tmux: sessão `$3` → `3`,
-//! janela `@5` → `5`, painel `%7` → `7`.
+//! IDs are the numbers of tmux's unique IDs: session `$3` → `3`,
+//! window `@5` → `5`, pane `%7` → `7`.
 
 use serde::{Deserialize, Serialize};
 
@@ -57,7 +57,7 @@ pub struct TreeWindow {
 }
 
 impl TreeSession {
-    /// Painel ativo da janela ativa.
+    /// Active pane of the active window.
     pub fn active_pane(&self) -> Option<&Pane> {
         self.window_list
             .iter()
@@ -72,7 +72,7 @@ impl TreeWindow {
     }
 }
 
-// ---------------- Requisições / respostas ----------------
+// ---------------- Requests / responses ----------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Info {
@@ -116,7 +116,7 @@ pub struct Rename {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Split {
-    /// `true` = lado a lado (`split-window -h`); `false` = em cima/embaixo.
+    /// `true` = side by side (`split-window -h`); `false` = top/bottom.
     #[serde(default)]
     pub horizontal: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -125,8 +125,8 @@ pub struct Split {
     pub command: Option<String>,
 }
 
-/// Rolagem do histórico de um painel: `lines > 0` volta no histórico (entra no
-/// copy-mode do tmux), `lines < 0` avança (e sai do copy-mode ao chegar ao fim).
+/// Scrolls a pane's history: `lines > 0` goes back (enters tmux copy-mode),
+/// `lines < 0` goes forward (and leaves copy-mode at the end).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Scroll {
     pub lines: i32,
@@ -136,7 +136,7 @@ pub struct Scroll {
 pub struct Keys {
     #[serde(default)]
     pub keys: String,
-    /// `true`: digita o texto tal qual; `false`: nomes de teclas do tmux (ex.: `C-c`).
+    /// `true`: types the text as is; `false`: tmux key names (e.g. `C-c`).
     #[serde(default = "yes")]
     pub literal: bool,
     #[serde(default)]
@@ -149,8 +149,8 @@ fn yes() -> bool {
 
 // ---------------- Terminal (WebSocket) ----------------
 
-/// Mensagens de texto do cliente no WebSocket `/ws/attach/{sid}`.
-/// Bytes digitados vão em mensagens binárias; a saída do terminal volta em binário.
+/// Client text messages on the `/ws/attach/{sid}` WebSocket.
+/// Typed bytes go in binary messages; terminal output comes back as binary.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ClientMsg {

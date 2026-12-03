@@ -1,9 +1,9 @@
-//! Terminal remoto desenhado com egui: a tela do emulador `vt100` vira
-//! retângulos de fundo e texto monoespaçado, e o teclado do egui é convertido
-//! nas sequências de um xterm.
+//! Remote terminal drawn with egui: the `vt100` emulator screen becomes
+//! background rectangles and monospace text, and egui's keyboard input is
+//! converted into xterm sequences.
 //!
-//! Também cuida de seleção e cópia, colar, roda do mouse e do traço de
-//! conexão na borda superior.
+//! It also handles selection and copy, paste, the mouse wheel and the
+//! connection line on the top edge.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use eframe::egui::{
@@ -16,7 +16,7 @@ use tmuxlive_client::live::encode_key;
 
 use crate::theme::{self, Link};
 
-/// Paleta xterm dos 16 primeiros índices (as cores 16–255 são calculadas).
+/// xterm palette for the first 16 indices (colors 16–255 are computed).
 const ANSI: [(u8, u8, u8); 16] = [
     (0x1e, 0x22, 0x29),
     (0xe5, 0x65, 0x5c),
@@ -65,7 +65,7 @@ fn color(c: vt100::Color, default: Color32) -> Color32 {
     }
 }
 
-/// Cores de frente e fundo efetivas de uma célula (negrito clareia, inverso troca).
+/// Effective foreground and background of a cell (bold brightens, inverse swaps).
 fn cell_colors(cell: &vt100::Cell) -> (Color32, Color32) {
     let mut fg = match cell.fgcolor() {
         vt100::Color::Idx(i @ 0..=7) if cell.bold() => idx_color(i + 8),
@@ -81,12 +81,12 @@ fn cell_colors(cell: &vt100::Cell) -> (Color32, Color32) {
     (fg, bg)
 }
 
-/// Tamanho de uma célula com a fonte dada.
+/// Size of a cell with the given font.
 pub fn cell_size(ctx: &egui::Context, font: &FontId) -> Vec2 {
     ctx.fonts_mut(|f| Vec2::new(f.glyph_width(font, 'M'), f.row_height(font)))
 }
 
-/// Seleção de texto em células (linha, coluna), de onde o arrasto começou até onde está.
+/// Text selection in cells (row, column), from where the drag started to where it is.
 #[derive(Default)]
 pub struct Selection {
     anchor: Option<(u16, u16)>,
@@ -98,7 +98,7 @@ impl Selection {
         *self = Self::default();
     }
 
-    /// Início e fim em ordem de leitura.
+    /// Start and end in reading order.
     fn range(&self) -> Option<((u16, u16), (u16, u16))> {
         let (a, h) = (self.anchor?, self.head?);
         Some(if a <= h { (a, h) } else { (h, a) })
@@ -109,18 +109,18 @@ impl Selection {
     }
 }
 
-/// O que o terminal pede ao app depois de um quadro.
+/// What the terminal asks of the app after a frame.
 #[derive(Default)]
 pub struct Out {
     pub focused: bool,
-    /// Linhas a rolar pelo copy-mode do tmux (> 0 volta no histórico).
+    /// Lines to scroll through tmux copy-mode (> 0 goes back in history).
     pub scroll: i32,
-    /// Texto copiado para a área de transferência neste quadro.
+    /// Text copied to the clipboard in this frame.
     pub copied: bool,
 }
 
-/// Desenha o terminal no espaço disponível. Com `interactive` falso (conexão
-/// caída), mostra o último quadro esmaecido e não aceita entrada.
+/// Draws the terminal in the available space. With `interactive` false
+/// (connection down), shows the last frame dimmed and takes no input.
 pub fn show(
     ui: &mut egui::Ui,
     live: &mut Live,
@@ -158,7 +158,7 @@ pub fn show(
     let focused = interactive && response.has_focus();
     out.focused = focused;
 
-    // seleção com o mouse
+    // mouse selection
     if interactive {
         if response.drag_started()
             && let Some(p) = response.interact_pointer_pos()
@@ -175,7 +175,7 @@ pub fn show(
             select_word(live, sel, at(p));
         } else if response.clicked() {
             sel.clear();
-            // com o mouse do tmux ligado, o clique escolhe o painel lá no tmux
+            // with tmux mouse on, the click picks the pane in tmux itself
             if let Some(p) = response.interact_pointer_pos() {
                 let wants_mouse = live
                     .parser
@@ -191,7 +191,7 @@ pub fn show(
     }
 
     if focused {
-        // Tab, setas e Esc ficam com o terminal, não com a navegação do egui
+        // Tab, arrows and Esc stay with the terminal, not egui's navigation
         ui.memory_mut(|m| {
             m.set_focus_lock_filter(
                 response.id,
@@ -206,7 +206,7 @@ pub fn show(
         out.copied = handle_input(ui, live, sel);
     }
 
-    // roda do mouse: para o programa, se ele pediu mouse; senão, histórico do tmux
+    // mouse wheel: to the program if it asked for the mouse; otherwise tmux history
     if interactive && response.hovered() {
         let (delta, pointer) = ui.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
         let lines = (delta / cell.y).round() as i32;
@@ -300,7 +300,7 @@ pub fn show(
     out
 }
 
-/// Duplo clique: seleciona a palavra (sequência sem espaços) sob o ponteiro.
+/// Double click: selects the word (run of non-spaces) under the pointer.
 fn select_word(live: &Live, sel: &mut Selection, (r, c): (u16, u16)) {
     let Ok(parser) = live.parser.lock() else { return };
     let screen = parser.screen();
@@ -338,31 +338,39 @@ fn paste_from_clipboard(live: &Live) {
     }
 }
 
-/// Trata o teclado com o terminal focado. Devolve `true` se copiou algo.
+/// Handles the keyboard while the terminal has focus. Returns `true` if it copied something.
 fn handle_input(ui: &egui::Ui, live: &Live, sel: &mut Selection) -> bool {
     let (events, mods) = ui.input(|i| (i.events.clone(), i.modifiers));
     let mac = cfg!(target_os = "macos");
-    // Alt+tecla vira ESC+tecla (meta), exceto no macOS, onde Option digita símbolos
+    // Alt+key becomes ESC+key (meta), except on macOS, where Option types symbols
     let meta = mods.alt && !mods.ctrl && !mac;
     let mut copied = false;
+    // egui may deliver the same paste as a Paste event and as the V key: paste once
+    let mut pasted = false;
     for ev in events {
         match ev {
             egui::Event::Text(t) if !meta => {
                 sel.clear();
                 live.send(t.into_bytes());
             }
-            // Fora do macOS, o egui transforma Ctrl+V em "colar": num terminal,
-            // Ctrl+V é do shell (inserção literal no bash, bloco visual no vim).
+            // Ctrl+V (Cmd+V on macOS) pastes, as in Windows Terminal and VS Code
             egui::Event::Paste(t) => {
-                if !mac && mods.ctrl && !mods.shift {
-                    live.send(vec![0x16]);
-                } else {
+                if !pasted {
+                    sel.clear();
                     live.paste(&t);
+                    pasted = true;
                 }
             }
-            // Ctrl+C e Ctrl+X chegam como copiar/recortar: no terminal são sinais
-            egui::Event::Copy if !mac => live.send(vec![0x03]),
-            egui::Event::Copy => copied |= copy_selection(ui, live, sel),
+            // Ctrl+C copies when there is a selection (and clears it, so the next
+            // Ctrl+C interrupts); without a selection it is the ^C signal
+            egui::Event::Copy => {
+                if sel.range().is_some() {
+                    copied |= copy_selection(ui, live, sel);
+                    sel.clear();
+                } else if !mac {
+                    live.send(vec![0x03]);
+                }
+            }
             egui::Event::Cut if !mac => live.send(vec![0x18]),
             egui::Event::Key {
                 key,
@@ -374,7 +382,11 @@ fn handle_input(ui: &egui::Ui, live: &Live, sel: &mut Selection) -> bool {
                 if cs && key == Key::C {
                     copied |= copy_selection(ui, live, sel);
                 } else if (cs && key == Key::V) || (modifiers.shift_only() && key == Key::Insert) {
-                    paste_from_clipboard(live);
+                    if !pasted {
+                        sel.clear();
+                        paste_from_clipboard(live);
+                        pasted = true;
+                    }
                 } else if let Some(k) = to_crossterm(key, modifiers, mac) {
                     sel.clear();
                     live.send_key(k);
@@ -386,7 +398,7 @@ fn handle_input(ui: &egui::Ui, live: &Live, sel: &mut Selection) -> bool {
     copied
 }
 
-/// Converte as teclas que não chegam como texto (setas, F1…, Ctrl/Alt+letra).
+/// Converts keys that do not arrive as text (arrows, F1…, Ctrl/Alt+letter).
 fn to_crossterm(key: Key, m: Modifiers, mac: bool) -> Option<KeyEvent> {
     let mut mods = KeyModifiers::NONE;
     if m.shift {
@@ -400,7 +412,7 @@ fn to_crossterm(key: Key, m: Modifiers, mac: bool) -> Option<KeyEvent> {
     }
     let ctrl = m.ctrl;
     let meta = m.alt && !m.ctrl && !mac;
-    // AltGr no Windows chega como Ctrl+Alt e produz texto: não é atalho
+    // AltGr on Windows arrives as Ctrl+Alt and produces text: not a shortcut
     let altgr = m.ctrl && m.alt && cfg!(windows);
     let code = match key {
         Key::ArrowUp => KeyCode::Up,
@@ -430,7 +442,7 @@ fn to_crossterm(key: Key, m: Modifiers, mac: bool) -> Option<KeyEvent> {
         Key::F10 => KeyCode::F(10),
         Key::F11 => KeyCode::F(11),
         Key::F12 => KeyCode::F(12),
-        // teclas que normalmente viram texto: só como atalho Ctrl/Alt
+        // keys that normally become text: only as Ctrl/Alt shortcuts
         _ if altgr || !(ctrl || meta) => return None,
         Key::Space => KeyCode::Char(' '),
         Key::OpenBracket => KeyCode::Char('['),
@@ -455,14 +467,14 @@ fn to_crossterm(key: Key, m: Modifiers, mac: bool) -> Option<KeyEvent> {
             KeyCode::Char(c)
         }
     };
-    // Shift já está embutido na letra maiúscula do Alt+Shift+letra
+    // Shift is already folded into the capital letter of Alt+Shift+letter
     if matches!(code, KeyCode::Char(_)) {
         mods.remove(KeyModifiers::SHIFT);
     }
     Some(KeyEvent::new(code, mods))
 }
 
-/// Bytes de uma tecla (para testes).
+/// Bytes of a key (for tests).
 #[cfg(test)]
 fn bytes(key: Key, m: Modifiers) -> Option<Vec<u8>> {
     to_crossterm(key, m, false).and_then(|k| encode_key(k, false))
@@ -482,7 +494,7 @@ mod tests {
         assert_eq!(bytes(Key::Tab, Modifiers::SHIFT).unwrap(), b"\x1b[Z");
         assert_eq!(bytes(Key::Enter, Modifiers::NONE).unwrap(), b"\r");
         assert_eq!(bytes(Key::F5, Modifiers::NONE).unwrap(), b"\x1b[15~");
-        // letras sem modificador chegam como Event::Text
+        // letters without modifiers arrive as Event::Text
         assert!(bytes(Key::A, Modifiers::NONE).is_none());
         assert!(bytes(Key::A, Modifiers::SHIFT).is_none());
     }

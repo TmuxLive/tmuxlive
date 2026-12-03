@@ -6,7 +6,7 @@
     "colorMeta": {
       "rail": {
         "role": "neutral",
-        "displayName": "Ardósia do Trilho",
+        "displayName": "Rail Slate",
         "canonical": "oklch(20.8% 0.015 262)",
         "tonalRamp": [
           "#090b0e",
@@ -21,7 +21,7 @@
       },
       "field": {
         "role": "neutral",
-        "displayName": "Campo do Terminal",
+        "displayName": "Terminal Field",
         "canonical": "oklch(17.3% 0.009 264)",
         "tonalRamp": [
           "#0a0b0d",
@@ -36,7 +36,7 @@
       },
       "surface": {
         "role": "neutral",
-        "displayName": "Superfície",
+        "displayName": "Surface",
         "canonical": "oklch(24.3% 0.019 262)",
         "tonalRamp": [
           "#090b0f",
@@ -66,7 +66,7 @@
       },
       "selected": {
         "role": "neutral",
-        "displayName": "Selecionado",
+        "displayName": "Selected",
         "canonical": "oklch(33.0% 0.034 257)",
         "tonalRamp": [
           "#070b12",
@@ -81,7 +81,7 @@
       },
       "border": {
         "role": "neutral",
-        "displayName": "Borda",
+        "displayName": "Border",
         "canonical": "oklch(32.3% 0.024 258)",
         "tonalRamp": [
           "#080b10",
@@ -96,7 +96,7 @@
       },
       "focus": {
         "role": "neutral",
-        "displayName": "Foco",
+        "displayName": "Focus",
         "canonical": "oklch(50.5% 0.041 255)",
         "tonalRamp": [
           "#060c13",
@@ -111,7 +111,7 @@
       },
       "text": {
         "role": "neutral",
-        "displayName": "Texto",
+        "displayName": "Text",
         "canonical": "oklch(91.7% 0.010 253)",
         "tonalRamp": [
           "#0a0b0d",
@@ -126,7 +126,7 @@
       },
       "muted": {
         "role": "neutral",
-        "displayName": "Apagado",
+        "displayName": "Muted",
         "canonical": "oklch(71.5% 0.021 253)",
         "tonalRamp": [
           "#080b0f",
@@ -141,7 +141,7 @@
       },
       "faint": {
         "role": "neutral",
-        "displayName": "Tênue",
+        "displayName": "Faint",
         "canonical": "oklch(63.0% 0.023 255)",
         "tonalRamp": [
           "#080b10",
@@ -156,7 +156,7 @@
       },
       "terminal-fg": {
         "role": "neutral",
-        "displayName": "Texto do Terminal",
+        "displayName": "Terminal Text",
         "canonical": "oklch(88.4% 0.011 257)",
         "tonalRamp": [
           "#0a0b0d",
@@ -171,7 +171,7 @@
       },
       "link-secure": {
         "role": "primary",
-        "displayName": "Verde Link",
+        "displayName": "Link Green",
         "canonical": "oklch(73.5% 0.136 159)",
         "tonalRamp": [
           "#001203",
@@ -186,7 +186,7 @@
       },
       "link-exposed": {
         "role": "primary",
-        "displayName": "Âmbar Exposto",
+        "displayName": "Exposed Amber",
         "canonical": "oklch(76.3% 0.138 77)",
         "tonalRamp": [
           "#1a0500",
@@ -201,7 +201,7 @@
       },
       "link-reconnect": {
         "role": "primary",
-        "displayName": "Azul Reconectando",
+        "displayName": "Reconnecting Blue",
         "canonical": "oklch(72.7% 0.143 257)",
         "tonalRamp": [
           "#000827",
@@ -216,7 +216,7 @@
       },
       "link-down": {
         "role": "primary",
-        "displayName": "Vermelho Caído",
+        "displayName": "Down Red",
         "canonical": "oklch(66.3% 0.161 26)",
         "tonalRamp": [
           "#230000",
@@ -231,7 +231,7 @@
       },
       "danger": {
         "role": "secondary",
-        "displayName": "Vermelho Destrutivo",
+        "displayName": "Destructive Red",
         "canonical": "oklch(53.8% 0.158 28)",
         "tonalRamp": [
           "#220000",
@@ -246,217 +246,217 @@
       },
       "scrim": {
         "role": "neutral",
-        "displayName": "Véu",
+        "displayName": "Scrim",
         "canonical": "rgba(0, 0, 0, 0.59)",
-        "purpose": "Atrás de diálogos e da ajuda; o que fica atrás não reage nem mostra dicas."
+        "purpose": "Behind dialogs and Help; what is behind neither reacts nor shows tooltips."
       }
     },
     "typographyMeta": {
       "heading": {
         "displayName": "Heading",
-        "purpose": "Títulos de diálogo, ajuda e telas vazias."
+        "purpose": "Dialog, Help and empty-screen titles."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Todo texto de interface."
+        "purpose": "All interface text."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Marcas, metadados, ajuda de campo, detalhes."
+        "purpose": "Marks, metadata, field help, details."
       },
       "mono": {
         "displayName": "Mono",
-        "purpose": "Dados literais fora do terminal: comandos, atalhos."
+        "purpose": "Literal data outside the terminal: commands, shortcuts."
       },
       "terminal": {
         "displayName": "Terminal",
-        "purpose": "Conteúdo do terminal; 14 px por padrão, ajustável de 9 a 28 px."
+        "purpose": "Terminal content; 14 px by default, adjustable from 9 to 28 px."
       }
     },
     "shadows": [
       {
         "name": "window",
         "value": "0 8px 24px rgba(0,0,0,0.43)",
-        "purpose": "Diálogos, ajuda e faixa de reconexão."
+        "purpose": "Dialogs, Help and the reconnect banner."
       },
       {
         "name": "popup",
         "value": "0 4px 12px rgba(0,0,0,0.35)",
-        "purpose": "Menus, menus de contexto, dicas e seletor de idioma."
+        "purpose": "Menus, context menus, tooltips and the language picker."
       }
     ],
     "motion": [
       {
         "name": "link-travel",
-        "value": "18px/s, linear, contínuo",
-        "purpose": "Tracejado de Conectando/Reconectando andando no sentido da conexão; é o único movimento do sistema."
+        "value": "18px/s, linear, continuous",
+        "purpose": "The Connecting/Reconnecting dash moving in the direction of the connection; the only motion in the system."
       }
     ],
     "strokes": [
       {
         "name": "link-glyph",
         "value": "2.5px",
-        "purpose": "Traço do link no tamanho de glifo (14–16 px)."
+        "purpose": "Link line at glyph size (14–16 px)."
       },
       {
         "name": "link-edge",
         "value": "2px",
-        "purpose": "Traço do link na largura toda, topo do terminal."
+        "purpose": "Full-width link line, top of the terminal."
       },
       {
         "name": "icon",
         "value": "1.6px",
-        "purpose": "Ícones desenhados."
+        "purpose": "Drawn icons."
       },
       {
         "name": "hairline",
         "value": "1px",
-        "purpose": "Bordas, foco, anel do terminal."
+        "purpose": "Borders, focus, terminal ring."
       }
     ],
     "breakpoints": [
       {
         "name": "site-compact",
         "value": "860px",
-        "purpose": "Site: abaixo disso o trilho vira faixa no topo e a tira de abas some. O app não tem pontos de quebra."
+        "purpose": "Site: below this the rail becomes a band at the top and the tab strip goes away. The app has no breakpoints."
       }
     ]
   },
   "components": [
     {
-      "name": "Traço do Link",
+      "name": "The Link Line",
       "kind": "custom",
       "refersTo": "link-secure",
-      "description": "Os cinco estados do link como traço desenhado: forma e cor mudam juntas (Conectando e Reconectando dividem o tracejado).",
-      "html": "<div class=\"ds-links\"><span class=\"ds-link\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#4cc38a\" stroke-width=\"2.5\"/></svg><span>Conexão segura</span></span><span class=\"ds-link\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"5.6\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/><line x1=\"10.4\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/></svg><span>Sem HTTPS: o token trafega aberto</span></span><span class=\"ds-link\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line class=\"ds-dash\" x1=\"1\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#6aa8ff\" stroke-width=\"2.5\" stroke-dasharray=\"2 2\"/></svg><span>Conectando… / Reconectando…</span></span><span class=\"ds-link\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"5.9\" y2=\"9\" stroke=\"#e5655c\" stroke-opacity=\"0.55\" stroke-width=\"2.5\"/><line x1=\"10.1\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#e5655c\" stroke-opacity=\"0.55\" stroke-width=\"2.5\"/><line x1=\"6\" y1=\"13.5\" x2=\"10\" y2=\"4.5\" stroke=\"#e5655c\" stroke-width=\"1.5\"/></svg><span>Fora do ar</span></span></div>",
+      "description": "The five link states as a drawn line: shape and color change together (Connecting and Reconnecting share the dash).",
+      "html": "<div class=\"ds-links\"><span class=\"ds-link\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#4cc38a\" stroke-width=\"2.5\"/></svg><span>Secure connection</span></span><span class=\"ds-link\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"5.6\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/><line x1=\"10.4\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/></svg><span>No HTTPS: the token travels unencrypted</span></span><span class=\"ds-link\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line class=\"ds-dash\" x1=\"1\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#6aa8ff\" stroke-width=\"2.5\" stroke-dasharray=\"2 2\"/></svg><span>Connecting… / Reconnecting…</span></span><span class=\"ds-link\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"5.9\" y2=\"9\" stroke=\"#e5655c\" stroke-opacity=\"0.55\" stroke-width=\"2.5\"/><line x1=\"10.1\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#e5655c\" stroke-opacity=\"0.55\" stroke-width=\"2.5\"/><line x1=\"6\" y1=\"13.5\" x2=\"10\" y2=\"4.5\" stroke=\"#e5655c\" stroke-width=\"1.5\"/></svg><span>Down</span></span></div>",
       "css": ".ds-links{display:flex;flex-direction:column;gap:4px;background:#14181f;padding:10px;font-family:system-ui,sans-serif;font-size:14px;color:#9aa4b0;} .ds-link{display:flex;align-items:center;gap:8px;height:24px;} .ds-dash{animation:ds-walk .22s linear infinite;} @keyframes ds-walk{to{stroke-dashoffset:-4;}} @media (prefers-reduced-motion:reduce){.ds-dash{animation:none;}}"
     },
     {
-      "name": "Borda do Terminal",
+      "name": "Terminal Edge",
       "kind": "custom",
       "refersTo": "link-exposed",
-      "description": "O mesmo traço na largura toda, 2 px, no topo do terminal; aqui no estado Exposto.",
+      "description": "The same line at full width, 2 px, on top of the terminal; here in the Exposed state.",
       "html": "<div class=\"ds-term\"><svg class=\"ds-edge\" viewBox=\"0 0 400 4\" preserveAspectRatio=\"none\"><line x1=\"0\" y1=\"1\" x2=\"132\" y2=\"1\" stroke=\"#e3a53c\" stroke-width=\"2\"/><line x1=\"268\" y1=\"1\" x2=\"400\" y2=\"1\" stroke=\"#e3a53c\" stroke-width=\"2\"/></svg><pre class=\"ds-term-text\">build$ <span class=\"ds-cursor\"> </span></pre></div>",
       "css": ".ds-term{background:#0e1014;width:400px;height:120px;position:relative;} .ds-edge{position:absolute;top:0;left:0;width:100%;height:4px;} .ds-term-text{margin:0;padding:8px 6px;font-family:Hack,monospace;font-size:14px;color:#d4d9e0;} .ds-cursor{background:rgba(212,217,224,0.55);} .ds-term:focus-within,.ds-term:hover{box-shadow:inset 0 0 0 1px #55667c;}"
     },
     {
-      "name": "Botão",
+      "name": "Button",
       "kind": "button",
       "refersTo": "button",
-      "description": "Botão padrão: superfície, borda de 1 px, cantos 5 px.",
-      "html": "<button class=\"ds-btn\">Cancelar</button>",
+      "description": "Default button: surface, 1 px border, 5 px corners.",
+      "html": "<button class=\"ds-btn\">Cancel</button>",
       "css": ".ds-btn{background:#1b2029;color:#dfe4ea;border:1px solid #2c3440;border-radius:5px;padding:4px 10px;min-height:24px;font:14px system-ui,sans-serif;} .ds-btn:hover{background:#242b36;border-color:#55667c;} .ds-btn:active{background:#2a3647;border-color:#55667c;} .ds-btn:focus-visible{outline:1px solid #55667c;outline-offset:0;}"
     },
     {
-      "name": "Botão principal",
+      "name": "Primary button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Ação principal de diálogo: branco frio com texto quase preto, nunca colorido.",
-      "html": "<button class=\"ds-btn-primary\">Testar e salvar</button>",
+      "description": "Dialog primary action: cool white with near-black text, never colored.",
+      "html": "<button class=\"ds-btn-primary\">Test and save</button>",
       "css": ".ds-btn-primary{background:#dfe4ea;color:#0e1014;border:1px solid #2c3440;border-radius:5px;padding:4px 10px;min-height:24px;font:14px system-ui,sans-serif;} .ds-btn-primary:hover{border-color:#55667c;} .ds-btn-primary:focus-visible{outline:1px solid #55667c;} .ds-btn-primary:disabled{opacity:.5;}"
     },
     {
-      "name": "Botão destrutivo",
+      "name": "Destructive button",
       "kind": "button",
       "refersTo": "button-danger",
-      "description": "Confirmação destrutiva com o verbo da ação, vermelho com texto branco.",
-      "html": "<button class=\"ds-btn-danger\">Encerrar sessão</button>",
+      "description": "Destructive confirmation with the action's verb, red with white text.",
+      "html": "<button class=\"ds-btn-danger\">Kill session</button>",
       "css": ".ds-btn-danger{background:#b83f36;color:#ffffff;border:1px solid #2c3440;border-radius:5px;padding:4px 10px;min-height:24px;font:14px system-ui,sans-serif;} .ds-btn-danger:hover{border-color:#55667c;} .ds-btn-danger:focus-visible{outline:1px solid #55667c;}"
     },
     {
-      "name": "Botão de ícone",
+      "name": "Icon button",
       "kind": "button",
       "refersTo": "icon-button",
-      "description": "Alvo de 24 px, ícone desenhado em traço de 1,6 px; fundo só no hover e no foco.",
-      "html": "<button class=\"ds-icon\" aria-label=\"Adicionar servidor\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path d=\"M7 12h10M12 7v10\" stroke=\"currentColor\" stroke-width=\"1.6\"/></svg></button><button class=\"ds-icon\" aria-label=\"Mais\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><circle cx=\"7\" cy=\"12\" r=\"1.6\" fill=\"currentColor\"/><circle cx=\"12\" cy=\"12\" r=\"1.6\" fill=\"currentColor\"/><circle cx=\"17\" cy=\"12\" r=\"1.6\" fill=\"currentColor\"/></svg></button><button class=\"ds-icon\" aria-label=\"Fechar\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path d=\"M8 8l8 8M8 16l8-8\" stroke=\"currentColor\" stroke-width=\"1.6\"/></svg></button>",
+      "description": "24 px target, icon drawn with a 1.6 px stroke; background only on hover and focus.",
+      "html": "<button class=\"ds-icon\" aria-label=\"Add server\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path d=\"M7 12h10M12 7v10\" stroke=\"currentColor\" stroke-width=\"1.6\"/></svg></button><button class=\"ds-icon\" aria-label=\"More\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><circle cx=\"7\" cy=\"12\" r=\"1.6\" fill=\"currentColor\"/><circle cx=\"12\" cy=\"12\" r=\"1.6\" fill=\"currentColor\"/><circle cx=\"17\" cy=\"12\" r=\"1.6\" fill=\"currentColor\"/></svg></button><button class=\"ds-icon\" aria-label=\"Close\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path d=\"M8 8l8 8M8 16l8-8\" stroke=\"currentColor\" stroke-width=\"1.6\"/></svg></button>",
       "css": ".ds-icon{width:24px;height:24px;padding:0;border:0;border-radius:5px;background:transparent;color:#9aa4b0;display:inline-flex;align-items:center;justify-content:center;} .ds-icon:hover{background:#242b36;color:#dfe4ea;} .ds-icon:focus-visible{background:#242b36;outline:none;box-shadow:inset 0 0 0 1px #55667c;}"
     },
     {
-      "name": "Aba",
+      "name": "Tab",
       "kind": "nav",
       "refersTo": "tab-selected",
-      "description": "Pílula com traço do link, rótulo e fechar; selecionada em fundo selecionado. Aba ativa: fundo selecionado e contorno de 1 px em secundário (#9aa4b0), 3:1 contra a tira e contra o próprio fundo.",
+      "description": "Pill with link line, label and close; selected on the selected fill. Active tab: selected fill and a 1 px outline in muted (#9aa4b0), 3:1 against the strip and its own fill.",
       "html": "<div class=\"ds-tabs\"><span class=\"ds-tab\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#4cc38a\" stroke-width=\"2.5\"/></svg><span>prod · deploy</span></span><span class=\"ds-tab ds-tab-sel\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"5.6\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/><line x1=\"10.4\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/></svg><span>lab · build</span></span></div>",
       "css": ".ds-tabs{display:flex;gap:8px;background:#0e1014;padding:4px;} .ds-tab{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:5px;background:#0e1014;color:#9aa4b0;font:14px system-ui,sans-serif;cursor:pointer;} .ds-tab:hover{color:#dfe4ea;} .ds-tab-sel{background:#2a3647;color:#dfe4ea;}"
     },
     {
-      "name": "Campo de texto",
+      "name": "Text field",
       "kind": "input",
       "refersTo": "input",
-      "description": "Campo sobre o fundo do terminal, com aviso âmbar quando a URL não usa HTTPS.",
-      "html": "<label class=\"ds-field\"><span>URL do servidor</span><input class=\"ds-input\" value=\"http://192.168.0.10:7681\"><small class=\"ds-warn\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"5.6\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/><line x1=\"10.4\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/></svg>Sem HTTPS: quem estiver na rede pode ver o token.</small></label>",
+      "description": "Field on the terminal background, with an amber warning when the URL does not use HTTPS.",
+      "html": "<label class=\"ds-field\"><span>Server URL</span><input class=\"ds-input\" value=\"http://192.168.0.10:7681\"><small class=\"ds-warn\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"5.6\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/><line x1=\"10.4\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/></svg>No HTTPS: anyone on the network can see the token.</small></label>",
       "css": ".ds-field{display:flex;flex-direction:column;gap:4px;background:#1b2029;padding:12px;font:14px system-ui,sans-serif;color:#dfe4ea;width:420px;} .ds-input{background:#0e1014;color:#dfe4ea;border:1px solid #2c3440;border-radius:5px;padding:4px 8px;font:14px system-ui,sans-serif;} .ds-input:focus-visible{outline:none;border-color:#dfe4ea;} .ds-warn{display:flex;align-items:center;gap:4px;color:#e3a53c;font-size:12px;}"
     },
     {
-      "name": "Barra de status",
+      "name": "Status bar",
       "kind": "custom",
       "refersTo": "status-bar",
-      "description": "Trilho de 30 px com o link ativo à esquerda; o texto do estado só ganha cor quando pede atenção.",
-      "html": "<div class=\"ds-status\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line class=\"ds-dash\" x1=\"1\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#6aa8ff\" stroke-width=\"2.5\" stroke-dasharray=\"2 2\"/></svg><span class=\"ds-st-name\">prod · deploy</span><span class=\"ds-st-state\">Reconectando…</span><span class=\"ds-st-sp\"></span><span class=\"ds-st-ver\">0.4.0</span></div>",
+      "description": "35 px rail with the active link on the left; the state text only gets color when it needs attention.",
+      "html": "<div class=\"ds-status\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line class=\"ds-dash\" x1=\"1\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#6aa8ff\" stroke-width=\"2.5\" stroke-dasharray=\"2 2\"/></svg><span class=\"ds-st-name\">prod · deploy</span><span class=\"ds-st-state\">Reconnecting…</span><span class=\"ds-st-sp\"></span><span class=\"ds-st-ver\">0.4.0</span></div>",
       "css": ".ds-status{display:flex;align-items:center;gap:8px;height: 35px;padding:2px 10px;background:#14181f;font:14px system-ui,sans-serif;width:520px;} .ds-st-name{color:#dfe4ea;} .ds-st-state{color:#6aa8ff;} .ds-st-sp{flex:1;} .ds-st-ver{color:#808a97;font-size:12px;} .ds-dash{animation:ds-walk .22s linear infinite;} @keyframes ds-walk{to{stroke-dashoffset:-4;}}"
     }
   ],
   "narrative": {
-    "northStar": "O Traço do Link",
-    "overview": "TmuxLive é um app nativo (egui, OpenGL) com o mesmo visual em Linux, macOS e Windows, que não segue as convenções de nenhum sistema. A identidade inteira sai de uma ideia só: cada servidor, cada aba e cada terminal mostra o estado da conexão como um traço desenhado. A forma do traço muda junto com a cor (contínuo, aberto no meio, tracejado em movimento, cortado), então o estado nunca depende só da cor. O mesmo traço, na largura toda, é a borda superior do terminal.\n\nO resto é silêncio de propósito. Um trilho lateral em ardósia escura ao lado de um campo de terminal quase preto, texto em branco frio e cinza-aço, densidade compacta com alvos de 24 px, uma fonte sem serifa do sistema na interface e monoespaçada só onde há terminal ou dado literal. Não há cor de marca: verde, âmbar, azul e vermelho existem só para estado. A hierarquia vem de tom (texto, apagado, tênue) e de tamanho, nunca de peso.\n\nA recusa confirmada pelo contrato de direção: o casco neutro de ferramenta de dev com bolinhas de semáforo e um muro vermelho de erro. Quando o link cai, o usuário vê o traço andando e a frase \"a sessão continua rodando no servidor\", não uma aba perdida.",
+    "northStar": "The Link Line",
+    "overview": "TmuxLive is a native app (egui, OpenGL) with the same look on Linux, macOS and Windows, following no system's conventions. The whole identity comes from a single idea: every server, every tab and every terminal shows the connection state as a drawn line. The line's shape changes along with its color (solid, open in the middle, a moving dash, cut), so the state never depends on color alone. The same line, at full width, is the terminal's top edge.\n\nEverything else is deliberately quiet. A dark slate sidebar rail next to a near-black terminal field, cool white and steel-gray text, compact density with 24 px targets, the system sans-serif for the interface and monospace only where there is a terminal or literal data. There is no brand color: green, amber, blue and red exist only for state. Hierarchy comes from tone (text, muted, faint) and size, never from weight.\n\nThe refusal confirmed by the direction contract: the neutral dev-tool shell with traffic-light dots and a red error wall. When the link drops, the user sees the line moving and the sentence \"The session is still running on the server\", not a lost tab.",
     "keyCharacteristics": [
-      "O estado do link é desenhado (traço), não escrito com um ponto colorido.",
-      "Cor só para estado; neutros frios para todo o resto.",
-      "Densidade compacta: alvo de 24 px, espaçamento 8 × 4 px.",
-      "Um peso de fonte só (Regular); hierarquia por tom e tamanho.",
-      "Ícones desenhados em traço de 1,6 px, sem fonte de ícones.",
-      "Plano, com sombra macia só em janelas e menus que flutuam."
+      "Link state is drawn (a line), not written with a colored dot.",
+      "Color only for state; cool neutrals for everything else.",
+      "Compact density: 24 px target, 8 × 4 px spacing.",
+      "A single font weight (Regular); hierarchy through tone and size.",
+      "Icons drawn with a 1.6 px stroke, no icon font.",
+      "Flat, with a soft shadow only on windows and menus that float."
     ],
     "rules": [
       {
         "name": "The Color-Only-For-State Rule",
-        "body": "Verde, âmbar, azul e vermelho só aparecem para dizer algo: estado do link, sucesso ou erro de uma ação, uma ação destrutiva ou um aviso que pede atenção. Nenhum desses tons decora, marca a marca ou destaca navegação. A ação principal é branca (texto sobre campo), não colorida.",
+        "body": "Green, amber, blue and red only appear to say something: link state, an action's success or error, a destructive action or a notice that needs attention. None of these hues decorates, brands or highlights navigation. The primary action is white (text on field), not colored.",
         "section": "colors"
       },
       {
         "name": "The Calm-When-Secure Rule",
-        "body": "Quando o link está seguro, o texto do estado na barra de status fica apagado (muted); só os estados que pedem atenção ganham cor no texto. O traço verde continua lá.",
+        "body": "When the link is secure, the state text in the status bar stays muted; only states that need attention get colored text. The green line is still there.",
         "section": "colors"
       },
       {
         "name": "The One-Weight Rule",
-        "body": "Tudo é Regular. A hierarquia vem do tom (texto, apagado, tênue) e do tamanho (17/14/12), não de negrito. O `strong()` do código não muda o peso; com a cor explícita, não muda nada.",
+        "body": "Everything is Regular. Hierarchy comes from tone (text, muted, faint) and size (17/14/12), not bold. `strong()` in the code does not change the weight; with an explicit color, it changes nothing.",
         "section": "typography"
       },
       {
         "name": "The Monospace-Means-Literal Rule",
-        "body": "Monoespaçada só no terminal e em texto que o usuário copia ou digita como está. Rótulos, títulos e estados usam a sem serifa.",
+        "body": "Monospace only in the terminal and in text the user copies or types verbatim. Labels, titles and states use the sans-serif.",
         "section": "typography"
       },
       {
         "name": "The 24-Pixel Rule",
-        "body": "Todo alvo clicável tem pelo menos 24 × 24 px (tamanho de interação do egui e dos botões de ícone).",
+        "body": "Every clickable target is at least 24 × 24 px (egui's interaction size and the icon buttons' size).",
         "section": "layout"
       },
       {
         "name": "The Tonal-Stack Rule",
-        "body": "Superfícies fixas (trilho, barra, área central, abas, cartões) não têm sombra; separam-se por tom e, quando precisam, por borda de 1 px. Sombra é só para o que flutua.",
+        "body": "Fixed surfaces (rail, bar, central area, tabs, cards) have no shadow; they separate by tone and, when needed, by a 1 px border. Shadows are only for what floats.",
         "section": "elevation & depth"
       }
     ],
     "dos": [
-      "**Do** mostrar o estado do link com o traço desenhado, na forma e na cor do estado, em todo lugar que represente um servidor ou um terminal.",
-      "**Do** manter o texto do estado ao lado ou na dica do traço (\"Conexão segura\", \"Sem HTTPS: o token trafega aberto\", \"Reconectando…\", \"Fora do ar\").",
-      "**Do** usar verde, âmbar, azul e vermelho só para estado, sucesso, erro, ação destrutiva ou aviso.",
-      "**Do** fazer a ação principal de um diálogo branca (texto sobre campo) e a destrutiva vermelha com o verbo da ação.",
-      "**Do** manter alvos de 24 × 24 px, cantos 5/6/8 px e bordas de 1 px.",
-      "**Do** criar hierarquia com tom (texto, apagado, tênue) e tamanho (17/14/12 px), em Regular.",
-      "**Do** desenhar ícones novos em traço de 1,6 px no mesmo quadro de 24 px.",
-      "**Do** dizer, em toda perda de conexão, que a sessão continua no servidor."
+      "**Do** show link state with the drawn line, in the state's shape and color, everywhere a server or terminal is represented.",
+      "**Do** keep the state text next to the line or in its tooltip (\"Secure connection\", \"No HTTPS: the token travels unencrypted\", \"Reconnecting…\", \"Down\").",
+      "**Do** use green, amber, blue and red only for state, success, error, destructive actions or notices.",
+      "**Do** make a dialog's primary action white (text on field) and the destructive one red with the action's verb.",
+      "**Do** keep 24 × 24 px targets, 5/6/8 px corners and 1 px borders.",
+      "**Do** build hierarchy with tone (text, muted, faint) and size (17/14/12 px), in Regular.",
+      "**Do** draw new icons with a 1.6 px stroke in the same 24 px frame.",
+      "**Do** say, on every connection loss, that the session is still on the server."
     ],
     "donts": [
-      "**Don't** usar um ponto colorido (semáforo) para o estado do link, nem cor sem a forma correspondente.",
-      "**Don't** usar cor de estado como acento, marca ou destaque de navegação.",
-      "**Don't** trocar a sessão por um muro vermelho de erro quando o link cai; o último quadro fica visível e esmaecido.",
-      "**Don't** usar fonte de ícones ou emoji como ícone de interface.",
-      "**Don't** usar monoespaçada em rótulos, títulos ou estados.",
-      "**Don't** pôr sombra em superfícies fixas (trilho, barra, abas, cartões).",
-      "**Don't** usar negrito para hierarquia."
+      "**Don't** use a colored dot (traffic light) for link state, or color without the matching shape.",
+      "**Don't** use a state color as an accent, brand mark or navigation highlight.",
+      "**Don't** replace the session with a red error wall when the link drops; the last frame stays visible and dimmed.",
+      "**Don't** use an icon font or emoji as interface icons.",
+      "**Don't** use monospace for labels, titles or states.",
+      "**Don't** put shadows on fixed surfaces (rail, bar, tabs, cards).",
+      "**Don't** use bold for hierarchy."
     ]
   }
 }

@@ -1,28 +1,28 @@
 name: Release
 
-# Compila, empacota e publica o TmuxLive.
+# Builds, packages and publishes TmuxLive.
 #
-# Tag `v*` (deve bater com `version` do Cargo.toml da raiz):
-#   git tag v0.5.0 && git push origin v0.5.0
-# publica a GitHub Release (com SHA256SUMS assinado), os repositórios apt/dnf/
-# Flatpak no GitHub Pages (via publish-repos.yml, a partir dos arquivos da
-# release), a fórmula do Homebrew e os pacotes do AUR.
+# A `v*` tag (must match `version` in the root Cargo.toml), pushed by hand or
+# created by auto-release.yml after each merge to main, publishes the GitHub
+# Release (with a signed SHA256SUMS), the apt/dnf/Flatpak repositories on
+# GitHub Pages (via publish-repos.yml, from the release files), the Homebrew
+# formula and the AUR packages.
 #
-# Execução manual (Actions → Release → Run workflow): só compila e empacota,
-# deixando tudo como artefatos da execução, sem publicar nada.
+# Manual run (Actions → Release → Run workflow): only builds and packages,
+# leaving everything as run artifacts, without publishing anything.
 #
-# Secrets (veja scripts/setup-release-secrets.sh); etapas sem o secret são puladas:
-#   RELEASE_SIGNING_KEY      chave privada Ed25519 (PEM) que assina o SHA256SUMS
-#   GPG_PRIVATE_KEY          chave GPG (sem senha) dos repositórios apt/dnf/Flatpak
-#   HOMEBREW_TAP_DEPLOY_KEY  deploy key (SSH, escrita) do TmuxLive/homebrew-tap
-#   AUR_SSH_PRIVATE_KEY, AUR_USERNAME, AUR_EMAIL   publicação no AUR
+# Secrets (see scripts/setup-release-secrets.sh); steps without their secret are skipped:
+#   RELEASE_SIGNING_KEY      Ed25519 private key (PEM) that signs SHA256SUMS
+#   GPG_PRIVATE_KEY          GPG key (no passphrase) for the apt/dnf/Flatpak repositories
+#   HOMEBREW_TAP_DEPLOY_KEY  deploy key (SSH, write) for TmuxLive/homebrew-tap
+#   AUR_SSH_PRIVATE_KEY, AUR_USERNAME, AUR_EMAIL   AUR publishing
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-  # chamado pela Release automática depois de cada merge na main, com a tag
-  # que ela acabou de criar (tags criadas pelo GITHUB_TOKEN não disparam o push)
+  # called by the automatic release after each merge to main, with the tag it
+  # just created (tags created by GITHUB_TOKEN do not trigger the push)
   workflow_call:
     inputs:
       tag:
@@ -39,7 +39,7 @@ env:
 
 jobs:
   meta:
-    name: Preparar
+    name: Prepare
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.m.outputs.version }}
@@ -66,7 +66,7 @@ jobs:
           if [[ -n "${INPUT_TAG:-}" || "$GITHUB_REF_TYPE" == "tag" ]]; then
             tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
             if [[ "${tag#v}" != "$version" ]]; then
-              echo "::error::a tag $tag não bate com a versão $version do Cargo.toml"
+              echo "::error::tag $tag does not match version $version in Cargo.toml"
               exit 1
             fi
             publish=true
@@ -76,13 +76,13 @@ jobs:
           fi
           has() { [[ -n "${!1:-}" ]] && echo true || echo false; }
           if grep -q NAO-CONFIGURADA keys/release-signing.pub; then
-            echo "::warning::keys/release-signing.pub não configurada: os binários não terão auto-update"
+            echo "::warning::keys/release-signing.pub not configured: the binaries will have no auto-update"
             if [[ "$publish" == true && -n "${RELEASE_SIGNING_KEY:-}" ]]; then
-              echo "::error::há RELEASE_SIGNING_KEY mas keys/release-signing.pub não foi preenchida"
+              echo "::error::RELEASE_SIGNING_KEY is set but keys/release-signing.pub was not filled in"
               exit 1
             fi
           elif [[ "$publish" == true && -z "${RELEASE_SIGNING_KEY:-}" ]]; then
-            echo "::error::keys/release-signing.pub está configurada, mas falta o secret RELEASE_SIGNING_KEY (sem ele o auto-update recusa a release)"
+            echo "::error::keys/release-signing.pub is configured, but the RELEASE_SIGNING_KEY secret is missing (without it auto-update refuses the release)"
             exit 1
           fi
           {
@@ -96,8 +96,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
-  # Servidor (Linux musl estático) e app (macOS, Windows). O app do Linux é
-  # compilado com glibc no job app-linux.
+  # Server (static Linux musl) and app (macOS, Windows). The Linux app is
+  # built with glibc in the app-linux job.
   build:
     name: ${{ matrix.target }}
     needs: meta
@@ -106,13 +106,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux estático (musl): servidor, pacotes deb/rpm/archlinux
+          # static Linux (musl): server, deb/rpm/archlinux packages
           - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, pkg_arch: amd64 }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, pkg_arch: arm64 }
-          # macOS: app (distribuído pelo Homebrew)
+          # macOS: app (shipped through Homebrew)
           - { target: aarch64-apple-darwin, os: macos-latest }
           - { target: x86_64-apple-darwin, os: macos-latest }
-          # Windows: app (MSI + pacote para o auto-update)
+          # Windows: app (MSI + package for auto-update)
           - { target: x86_64-pc-windows-msvc, os: windows-latest }
     env:
       TAG: ${{ needs.meta.outputs.tag }}
@@ -131,17 +131,17 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
-      - name: Dependências do musl
+      - name: musl dependencies
         if: contains(matrix.target, 'musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
-      - name: Compilar
+      - name: Build
         shell: bash
         run: |
           if [[ "$TARGET" == *linux* ]]; then pkg=tmuxlive-server; else pkg=tmuxlive; fi
           cargo build --release --locked -p "$pkg" --target "$TARGET"
 
-      - name: Empacotar (tar.gz)
+      - name: Package (tar.gz)
         shell: bash
         run: |
           set -euo pipefail
@@ -157,17 +157,17 @@ jobs:
             "$dir/tmuxlive-server" --version
           else
             cp "target/$TARGET/release/tmuxlive$exe" "$dir/"
-            # sanidade: o binário nativo responde --version (o x86_64 roda em ARM só com Rosetta)
+            # sanity: the native binary answers --version (x86_64 runs on ARM only with Rosetta)
             if [[ "$TARGET" != x86_64-apple-darwin ]]; then "$dir/tmuxlive$exe" --version; fi
           fi
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           rm -rf "$dir"
 
-      - name: Verificar binário estático
+      - name: Check static binary
         if: contains(matrix.target, 'musl')
         run: file target/${{ matrix.target }}/release/tmuxlive-server
 
-      - name: Pacotes deb, rpm e archlinux do servidor
+      - name: Server deb, rpm and archlinux packages
         if: contains(matrix.target, 'linux')
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -176,7 +176,7 @@ jobs:
           set -euo pipefail
           go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION"
           export PATH="$HOME/go/bin:$PATH"
-          # o nfpm não expande variáveis nos caminhos: os binários vão para pkg-bin/
+          # nfpm does not expand variables in paths: the binaries go to pkg-bin/
           mkdir -p pkg-bin
           cp "target/$TARGET/release/tmuxlive-server" pkg-bin/
           export RPM_SIGNING_KEY_FILE=""
@@ -184,7 +184,7 @@ jobs:
             RPM_SIGNING_KEY_FILE="$RUNNER_TEMP/rpm-signing.asc"
             printf '%s\n' "$GPG_PRIVATE_KEY" > "$RPM_SIGNING_KEY_FILE"
           else
-            echo "::warning::sem GPG_PRIVATE_KEY: os .rpm não serão assinados"
+            echo "::warning::no GPG_PRIVATE_KEY: the .rpm files will not be signed"
           fi
           for fmt in deb rpm archlinux; do
             nfpm package -f packaging/nfpm/tmuxlive-server.yaml -p "$fmt" -t dist/
@@ -192,7 +192,7 @@ jobs:
           rm -f "$RUNNER_TEMP/rpm-signing.asc"
           ls -l dist/
 
-      - name: Instalador MSI
+      - name: MSI installer
         if: contains(matrix.target, 'windows')
         shell: bash
         run: |
@@ -210,9 +210,9 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # App no Linux: precisa da glibc (o musl estático não carrega as bibliotecas
-  # de Wayland/X11/OpenGL do sistema). Compilado no Ubuntu 22.04 para rodar em
-  # distros com glibc >= 2.35.
+  # Linux app: needs glibc (static musl cannot load the system's
+  # Wayland/X11/OpenGL libraries). Built on Ubuntu 22.04 to run on distros
+  # with glibc >= 2.35.
   app-linux:
     name: ${{ matrix.target }}
     needs: meta
@@ -240,10 +240,10 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
-      - name: Compilar
+      - name: Build
         run: cargo build --release --locked -p tmuxlive --target "$TARGET"
 
-      - name: Empacotar (tar.gz)
+      - name: Package (tar.gz)
         run: |
           set -euo pipefail
           name="tmuxlive-$TAG-$TARGET"
@@ -259,7 +259,7 @@ jobs:
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           rm -rf "$dir"
 
-      - name: Pacotes deb, rpm e archlinux do app
+      - name: App deb, rpm and archlinux packages
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           ARCH: ${{ matrix.pkg_arch }}
@@ -287,7 +287,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publicar release
+    name: Publish release
     needs: [meta, build, app-linux]
     if: needs.meta.outputs.publish == 'true'
     runs-on: ubuntu-latest
@@ -299,7 +299,7 @@ jobs:
           pattern: pkg-*
           path: dist
           merge-multiple: true
-      - name: Manifesto assinado
+      - name: Signed manifest
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
@@ -319,7 +319,7 @@ jobs:
           ref: ${{ inputs.tag }}
           path: src
           sparse-checkout: keys
-      - name: Conferir assinatura com a chave do repositório
+      - name: Check the signature against the repository key
         if: needs.meta.outputs.has_signing == 'true'
         run: |
           set -euo pipefail
@@ -328,7 +328,7 @@ jobs:
           base64 -d dist/SHA256SUMS.sig > "$RUNNER_TEMP/sig.bin"
           openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/pub.pem" -rawin \
             -in dist/SHA256SUMS -sigfile "$RUNNER_TEMP/sig.bin"
-      - name: Criar release
+      - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.meta.outputs.tag }}
@@ -339,7 +339,7 @@ jobs:
             --generate-notes
 
   repos:
-    name: Repositórios apt/dnf/Flatpak
+    name: apt/dnf/Flatpak repositories
     needs: [meta, release]
     if: needs.meta.outputs.publish == 'true' && needs.meta.outputs.has_gpg == 'true'
     permissions:
@@ -366,7 +366,7 @@ jobs:
           pattern: pkg-*
           path: dist
           merge-multiple: true
-      - name: Atualizar fórmula
+      - name: Update formula
         env:
           DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           TAG: ${{ needs.meta.outputs.tag }}
@@ -390,7 +390,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Formula/tmuxlive.rb
-          git commit -m "tmuxlive $VERSION" || { echo "fórmula já atualizada"; exit 0; }
+          git commit -m "tmuxlive $VERSION" || { echo "formula already up to date"; exit 0; }
           git push origin HEAD
 
   aur:
@@ -411,13 +411,13 @@ jobs:
           pattern: pkg-*-linux-*
           path: dist
           merge-multiple: true
-      - name: Gerar PKGBUILD
+      - name: Generate PKGBUILD
         env:
           TAG: ${{ needs.meta.outputs.tag }}
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           set -euo pipefail
-          # o app usa os pacotes glibc; o servidor, os musl estáticos
+          # the app uses the glibc packages; the server, the static musl ones
           libc=gnu; [[ "${{ matrix.pkg }}" == tmuxlive-server-bin ]] && libc=musl
           sha() { sha256sum "dist/tmuxlive-$TAG-$1-unknown-linux-$libc.tar.gz" | cut -d' ' -f1; }
           mkdir -p aur-out

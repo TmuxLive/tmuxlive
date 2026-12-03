@@ -1,12 +1,12 @@
-name: Repositórios de pacotes
+name: Package repositories
 
-# Monta os repositórios apt, dnf e Flatpak a partir dos arquivos JÁ PUBLICADOS
-# numa GitHub Release (os mesmos listados no SHA256SUMS assinado) e publica o
-# site no GitHub Pages.
+# Builds the apt, dnf and Flatpak repositories from the files ALREADY PUBLISHED
+# in a GitHub Release (the same ones listed in the signed SHA256SUMS) and
+# publishes the site on GitHub Pages.
 #
-# - Chamado pelo workflow Release depois de publicar uma tag.
-# - Manual (Actions → Repositórios de pacotes → Run workflow, informe a tag):
-#   republica os repositórios de uma release existente.
+# - Called by the Release workflow after publishing a tag.
+# - Manual (Actions → Package repositories → Run workflow, enter the tag):
+#   republishes the repositories of an existing release.
 
 on:
   workflow_call:
@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag da release (ex.: v0.3.0)"
+        description: "Release tag (e.g. v0.5.0)"
         required: true
 
 permissions:
@@ -37,36 +37,36 @@ env:
 
 jobs:
   flatpak:
-    name: Repositório Flatpak
+    name: Flatpak repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag }}
 
-      - name: Baixar binários Linux da release
+      - name: Download the release's Linux binaries
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # o app (glibc); releases até a v0.4.0 tinham só o cliente de terminal (musl)
+          # the app (glibc); releases up to v0.4.0 only had the terminal client (musl)
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dist -p '*-linux-gnu.tar.gz'
           for arch in x86_64 aarch64; do
             tar -xzf "dist/tmuxlive-$TAG-$arch-unknown-linux-gnu.tar.gz" -C dist
           done
 
-      - name: Instalar Flatpak e runtimes
+      - name: Install Flatpak and runtimes
         run: |
           set -euo pipefail
           sudo apt-get update && sudo apt-get install -y flatpak
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          # O build-init exige o runtime instalado; para o aarch64 ele só é
-          # baixado (nada é executado), então não precisa de emulação.
+          # build-init needs the runtime installed; for aarch64 it is only
+          # downloaded (nothing runs), so no emulation is needed.
           for arch in x86_64 aarch64; do
             flatpak --user install -y --noninteractive --arch="$arch" flathub \
               "$FLATPAK_RUNTIME//$FLATPAK_RUNTIME_VERSION"
           done
 
-      - name: Montar repositório assinado
+      - name: Build the signed repository
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
         run: |
@@ -84,7 +84,7 @@ jobs:
           path: flatpak-repo.tar.gz
 
   pages:
-    name: Site e repositórios apt/dnf (Pages)
+    name: Site and apt/dnf repositories (Pages)
     needs: flatpak
     runs-on: ubuntu-latest
     permissions:
@@ -99,7 +99,7 @@ jobs:
         with:
           ref: ${{ inputs.tag }}
 
-      - name: Baixar pacotes da release
+      - name: Download the release packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dist -p '*.deb' -p '*.rpm'
@@ -108,7 +108,7 @@ jobs:
         with:
           name: flatpak-repo
 
-      - name: Montar site
+      - name: Build the site
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
         run: |

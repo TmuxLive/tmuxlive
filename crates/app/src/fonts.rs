@@ -1,24 +1,24 @@
-//! Fontes do sistema como alternativa às embutidas no egui, que não cobrem
-//! símbolos (✓), CJK nem os ícones de prompts (Nerd Fonts). Cada fonte
-//! encontrada entra no fim das famílias monoespaçada e proporcional: só é
-//! usada para os caracteres que as anteriores não têm.
+//! System fonts as fallbacks for the ones embedded in egui, which do not cover
+//! symbols (✓), CJK or prompt icons (Nerd Fonts). Each font found is appended
+//! to the monospace and proportional families: it is only used for the
+//! characters the earlier ones lack.
 
 use std::{path::PathBuf, sync::Arc};
 
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily};
 
-/// (arquivo, índice dentro de um .ttc)
+/// (file, index inside a .ttc)
 type FontFile = (PathBuf, u32);
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn candidates() -> Vec<FontFile> {
-    // pede ao fontconfig uma fonte monoespaçada que tenha cada caractere
-    // (funciona também dentro do Flatpak, que expõe as fontes do sistema)
+    // asks fontconfig for a monospace font that has each character
+    // (also works inside the Flatpak, which exposes the system fonts)
     let queries = [
-        "monospace:charset=2713", // ✓ e símbolos
-        "monospace:charset=e0b0", // separadores do powerline
-        "monospace:charset=f015", // ícones Nerd Fonts
-        "monospace:charset=2800", // braille (gráficos de htop/btop)
+        "monospace:charset=2713", // ✓ and symbols
+        "monospace:charset=e0b0", // powerline separators
+        "monospace:charset=f015", // Nerd Fonts icons
+        "monospace:charset=2800", // braille (htop/btop graphs)
         "monospace:charset=65e5", // CJK
     ];
     let mut out = Vec::new();
@@ -27,7 +27,7 @@ fn candidates() -> Vec<FontFile> {
             .args(["-f", "%{file}\n%{index}", q])
             .output()
         else {
-            break; // sem fontconfig
+            break; // no fontconfig
         };
         let s = String::from_utf8_lossy(&o.stdout);
         let mut lines = s.lines();
@@ -59,8 +59,8 @@ fn candidates() -> Vec<FontFile> {
         .collect()
 }
 
-/// Fonte sem serifa regular do sistema, para a interface (a embutida no egui é
-/// leve demais para texto pequeno).
+/// The system's regular sans-serif font, for the interface (the one embedded
+/// in egui is too light for small text).
 fn ui_font() -> Option<FontFile> {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -99,7 +99,7 @@ pub fn install(ctx: &egui::Context) {
     let mut seen = std::collections::HashSet::new();
     for (path, index) in candidates() {
         if !seen.insert((path.clone(), index)) {
-            continue; // o fontconfig devolve a mesma fonte para nomes que não tem
+            continue; // fontconfig returns the same font for names it does not have
         }
         let Ok(bytes) = std::fs::read(&path) else { continue };
         let name = format!("sys:{}#{index}", path.display());

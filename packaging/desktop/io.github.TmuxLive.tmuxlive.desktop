@@ -1,8 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=TmuxLive
-GenericName=Sessões tmux remotas
-Comment=Gerencie as sessões tmux dos seus servidores
+GenericName=Remote tmux sessions
+GenericName[pt_BR]=Sessões tmux remotas
+Comment=Manage the tmux sessions on your servers
+Comment[pt_BR]=Gerencie as sessões tmux dos seus servidores
 Exec=tmuxlive
 Icon=io.github.TmuxLive.tmuxlive
 Terminal=false

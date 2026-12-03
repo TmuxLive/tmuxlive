@@ -1,8 +1,8 @@
-//! Wrapper assíncrono sobre o binário `tmux`.
+//! Async wrapper around the `tmux` binary.
 //!
-//! Todos os comandos são executados sem shell intermediário (argumentos passados
-//! diretamente ao processo), e os alvos usam os IDs únicos do tmux
-//! (`$sessão`, `@janela`, `%painel`), nunca nomes digitados pelo usuário.
+//! Every command runs without an intermediate shell (arguments are passed
+//! straight to the process), and targets use tmux's unique IDs
+//! (`$session`, `@window`, `%pane`), never names typed by the user.
 
 use std::sync::{
     Arc,
@@ -14,13 +14,13 @@ use tokio::process::Command;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TmuxError {
-    #[error("entrada inválida: {0}")]
+    #[error("invalid input: {0}")]
     Invalid(String),
-    #[error("não encontrado: {0}")]
+    #[error("not found: {0}")]
     NotFound(String),
     #[error("tmux falhou: {0}")]
     Command(String),
-    #[error("falha ao executar tmux: {0}")]
+    #[error("failed to run tmux: {0}")]
     Io(#[from] std::io::Error),
 }
 
@@ -30,12 +30,12 @@ pub type Result<T> = std::result::Result<T, TmuxError>;
 pub struct Tmux {
     bin: String,
     socket: Option<String>,
-    /// Proteção contra `exit` (ver [`Tmux::ensure_exit_guard`]); guarda o
-    /// instante (unix, s) da última aplicação. `None` = desligada.
+    /// `exit` guard (see [`Tmux::ensure_exit_guard`]); holds the time
+    /// (unix, s) it was last applied. `None` = off.
     exit_guard: Option<Arc<AtomicU64>>,
 }
 
-/// Intervalo mínimo entre reaplicações periódicas da proteção.
+/// Minimum interval between periodic re-applications of the guard.
 const GUARD_EVERY_SECS: u64 = 30;
 
 fn now_secs() -> u64 {
@@ -45,16 +45,16 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// Shell usado ao reiniciar o último painel. Só aceitamos caminhos simples,
-/// pois o valor é embutido no comando do hook do tmux.
+/// Shell used when restarting the last pane. Only simple paths are accepted,
+/// since the value is embedded in the tmux hook command.
 fn safe_shell(shell: &str) -> &str {
     let ok = shell.starts_with('/') && shell.chars().all(|c| c.is_ascii_alphanumeric() || "/._+-".contains(c));
     if ok { shell } else { "/bin/sh" }
 }
 
-/// Hook `pane-died`: se o painel que morreu é o último da sessão (1 janela com
-/// 1 painel), reinicia um shell de login nele; senão, fecha o painel como o
-/// tmux faria normalmente.
+/// `pane-died` hook: if the pane that died is the session's last one (1 window
+/// with 1 pane), restarts a login shell in it; otherwise closes the pane as
+/// tmux normally would.
 fn guard_hook(shell: &str) -> String {
     format!(
         "if-shell -F '#{{&&:#{{==:#{{window_panes}},1}},#{{==:#{{session_windows}},1}}}}' \"respawn-pane -k '{}' -l\" 'kill-pane'",
@@ -67,16 +67,18 @@ const WINDOW_FMT: &str =
     "#{window_id}\t#{session_id}\t#{window_index}\t#{window_panes}\t#{window_active}\t#{window_layout}\t#{window_name}";
 const PANE_FMT: &str = "#{pane_id}\t#{window_id}\t#{session_id}\t#{pane_index}\t#{pane_active}\t#{pane_width}\t#{pane_height}\t#{pane_pid}\t#{pane_dead}\t#{pane_current_path}\t#{pane_current_command}";
 
-/// Valida nomes de sessão/janela: sem caracteres de controle, sem `:` ou `.`
-/// (que o tmux interpreta como separadores de alvo).
+/// Validates session/window names: no control characters, no `:` or `.`
+/// (which tmux reads as target separators).
 pub fn validate_name(name: &str) -> Result<()> {
     let len = name.chars().count();
     if len == 0 || len > 64 {
-        return Err(TmuxError::Invalid("o nome deve ter entre 1 e 64 caracteres".into()));
+        return Err(TmuxError::Invalid(
+            "the name must have between 1 and 64 characters".into(),
+        ));
     }
     if name.chars().any(|c| c.is_control() || c == ':' || c == '.') {
         return Err(TmuxError::Invalid(
-            "o nome não pode conter ':', '.' ou caracteres de controle".into(),
+            "the name cannot contain ':', '.' or control characters".into(),
         ));
     }
     Ok(())
@@ -84,7 +86,7 @@ pub fn validate_name(name: &str) -> Result<()> {
 
 fn validate_cwd(cwd: &str) -> Result<()> {
     if !cwd.starts_with('/') || cwd.chars().any(char::is_control) {
-        return Err(TmuxError::Invalid("cwd deve ser um caminho absoluto".into()));
+        return Err(TmuxError::Invalid("cwd must be an absolute path".into()));
     }
     Ok(())
 }
@@ -92,7 +94,7 @@ fn validate_cwd(cwd: &str) -> Result<()> {
 fn parse_id(s: &str, prefix: char) -> Result<u32> {
     s.strip_prefix(prefix)
         .and_then(|n| n.parse().ok())
-        .ok_or_else(|| TmuxError::Command(format!("id inesperado do tmux: {s:?}")))
+        .ok_or_else(|| TmuxError::Command(format!("unexpected id from tmux: {s:?}")))
 }
 
 fn num(s: &str) -> u32 {
@@ -121,10 +123,10 @@ impl Tmux {
         }
     }
 
-    /// Impede que `exit` no último shell destrua a sessão: liga
-    /// `remain-on-exit` e instala o hook `pane-died` (ver [`guard_hook`]).
-    /// As opções globais somem quando o servidor tmux encerra, por isso isso é
-    /// reaplicado ao criar/anexar sessões e periodicamente.
+    /// Keeps `exit` in the last shell from destroying the session: turns on
+    /// `remain-on-exit` and installs the `pane-died` hook (see [`guard_hook`]).
+    /// Global options vanish when the tmux server exits, so this is re-applied
+    /// when sessions are created/attached and periodically.
     pub async fn ensure_exit_guard(&self, force: bool) {
         let Some(last) = &self.exit_guard else { return };
         let now = now_secs();
@@ -133,7 +135,7 @@ impl Tmux {
         }
         let shell = match self.run(&["show-options", "-gv", "default-shell"]).await {
             Ok(s) => s.trim().to_string(),
-            Err(_) => return, // servidor tmux não está rodando: nada a proteger
+            Err(_) => return, // tmux server not running: nothing to guard
         };
         let hook = guard_hook(&shell);
         let res = self
@@ -151,12 +153,12 @@ impl Tmux {
             .await;
         match res {
             Ok(_) => last.store(now, Ordering::Relaxed),
-            Err(e) => tracing::warn!("não foi possível aplicar a proteção contra exit: {e}"),
+            Err(e) => tracing::warn!("could not apply the exit guard: {e}"),
         }
     }
 
-    /// Binário e argumentos globais (ex.: `-S socket`), para quem precisa
-    /// lançar o tmux por conta própria (ex.: o anexo via PTY).
+    /// Binary and global arguments (e.g. `-S socket`), for callers that launch
+    /// tmux themselves (e.g. the PTY attach).
     pub fn base_command(&self) -> (String, Vec<String>) {
         let mut args = Vec::new();
         if let Some(s) = &self.socket {
@@ -186,7 +188,7 @@ impl Tmux {
         }
     }
 
-    /// Como `run`, mas trata "servidor não está rodando" como saída vazia.
+    /// Like `run`, but treats "server not running" as empty output.
     async fn run_list(&self, args: &[&str]) -> Result<String> {
         match self.run(args).await {
             Err(TmuxError::NotFound(e)) if is_no_server(&e) => Ok(String::new()),
@@ -198,7 +200,7 @@ impl Tmux {
         Ok(self.run(&["-V"]).await?.trim().to_string())
     }
 
-    // ---------- Sessões ----------
+    // ---------- Sessions ----------
 
     pub async fn list_sessions(&self) -> Result<Vec<Session>> {
         let out = self.run_list(&["list-sessions", "-F", SESSION_FMT]).await?;
@@ -315,7 +317,7 @@ impl Tmux {
         Ok(())
     }
 
-    // ---------- Painéis ----------
+    // ---------- Panes ----------
 
     pub async fn list_panes(&self, window: Option<u32>) -> Result<Vec<Pane>> {
         let target = window.map(|w| format!("@{w}"));
@@ -379,8 +381,8 @@ impl Tmux {
         Ok(())
     }
 
-    /// Rola o histórico do painel pelo copy-mode do tmux (`-e`: sai sozinho ao
-    /// voltar ao fim), funcionando mesmo sem `mouse on`.
+    /// Scrolls the pane's history through tmux copy-mode (`-e`: leaves it on
+    /// its own at the bottom), working even without `mouse on`.
     pub async fn scroll_pane(&self, id: u32, lines: i32) -> Result<()> {
         let target = format!("%{id}");
         let n = lines.unsigned_abs().clamp(1, 500).to_string();
@@ -389,7 +391,7 @@ impl Tmux {
             self.run(&["send-keys", "-t", &target, "-X", "-N", &n, "scroll-up"])
                 .await?;
         } else if lines < 0 {
-            // fora do copy-mode não há o que rolar para baixo: não é erro
+            // outside copy-mode there is nothing to scroll down: not an error
             let _ = self
                 .run(&["send-keys", "-t", &target, "-X", "-N", &n, "scroll-down"])
                 .await;
@@ -402,8 +404,8 @@ impl Tmux {
         Ok(())
     }
 
-    /// Envia texto ao painel. Com `literal`, o texto é digitado tal qual;
-    /// sem ele, é interpretado como nomes de teclas do tmux (ex.: `C-c`).
+    /// Sends text to the pane. With `literal`, the text is typed as is;
+    /// without it, it is read as tmux key names (e.g. `C-c`).
     pub async fn send_keys(&self, id: u32, keys: &str, literal: bool, enter: bool) -> Result<()> {
         let target = format!("%{id}");
         if !keys.is_empty() {
@@ -420,7 +422,7 @@ impl Tmux {
         Ok(())
     }
 
-    /// Captura o conteúdo visível + `lines` linhas de histórico.
+    /// Captures the visible content plus `lines` lines of history.
     pub async fn capture_pane(&self, id: u32, lines: u32, escapes: bool) -> Result<String> {
         let start = format!("-{}", lines.min(50_000));
         let target = format!("%{id}");
@@ -431,7 +433,7 @@ impl Tmux {
         self.run(&args).await
     }
 
-    // ---------- Visão geral ----------
+    // ---------- Overview ----------
 
     pub async fn tree(&self) -> Result<Vec<TreeSession>> {
         self.ensure_exit_guard(false).await;

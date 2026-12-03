@@ -1,6 +1,6 @@
 [package]
 name = "tmuxlive-update"
-description = "Auto-update assinado do TmuxLive (cliente e servidor)"
+description = "Signed auto-update for TmuxLive (app and server)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

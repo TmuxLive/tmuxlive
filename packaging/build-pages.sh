@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Monta o site do GitHub Pages com os repositórios de pacotes do TmuxLive:
-#   apt/      repositório Debian/Ubuntu (Release assinado: InRelease/Release.gpg)
-#   rpm/      repositório Fedora/RHEL/openSUSE (repomd.xml assinado; rpms assinados)
-#   flatpak/  repositório OSTree do Flatpak (commits e summary assinados)
+# Builds the GitHub Pages site with the TmuxLive package repositories:
+#   apt/      Debian/Ubuntu repository (signed Release: InRelease/Release.gpg)
+#   rpm/      Fedora/RHEL/openSUSE repository (signed repomd.xml; signed rpms)
+#   flatpak/  Flatpak OSTree repository (signed commits and summary)
 #   packages.asc, tmuxlive.repo, tmuxlive.flatpakrepo, install.sh, index.html
 #
-# uso: build-pages.sh <site> <dist> <flatpak-repo> <gpg-key-id> <versão>
-#   dist: pasta com os .deb e .rpm da release
-# requer: apt-ftparchive (apt-utils), createrepo_c, gpg com a chave privada
+# usage: build-pages.sh <site> <dist> <flatpak-repo> <gpg-key-id> <version>
+#   dist: directory with the release's .deb and .rpm files
+# requires: apt-ftparchive (apt-utils), createrepo_c, gpg with the private key
 set -euo pipefail
 
 SITE=$1
@@ -69,12 +69,12 @@ cat >"$SITE/tmuxlive.flatpakrepo" <<EOF
 Title=TmuxLive
 Url=$URL/flatpak/
 Homepage=https://github.com/TmuxLive/tmuxlive
-Comment=Cliente TmuxLive: gerencie sessões tmux remotas
+Comment=TmuxLive app: manage remote tmux sessions
 GPGKey=$(gpg --batch --export "$KEY" | base64 -w0)
 RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
 EOF
 
-# ---------------- instalador e página ----------------
+# ---------------- installer and page ----------------
 pubkey=$(tr -d '[:space:]' <"$HERE/../keys/release-signing.pub")
 sed "s|@RELEASE_PUBKEY@|$pubkey|" "$HERE/install.sh" >"$SITE/install.sh"
 sed -e "s|@VERSION@|$VERSION|g" -e "s|@URL@|$URL|g" "$HERE/site/index.html" >"$SITE/index.html"

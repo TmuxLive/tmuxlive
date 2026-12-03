@@ -1,16 +1,16 @@
-//! Ponte WebSocket <-> PTY rodando `tmux attach-session`.
+//! WebSocket <-> PTY bridge running `tmux attach-session`.
 //!
-//! Cada `tmuxlive attach` vira um cliente tmux real. Ao desconectar,
-//! apenas esse cliente é encerrado; a sessão continua viva no servidor.
+//! Each attach becomes a real tmux client. On disconnect, only that client
+//! ends; the session stays alive on the server.
 //!
-//! Protocolo:
-//!   cliente -> servidor: mensagens binárias = bytes digitados;
-//!                        texto JSON `{"type":"resize","cols":N,"rows":N}`.
-//!   servidor -> cliente: mensagens binárias = saída do terminal.
+//! Protocol:
+//!   client -> server: binary messages = typed bytes;
+//!                     JSON text `{"type":"resize","cols":N,"rows":N}`.
+//!   server -> client: binary messages = terminal output.
 //!
-//! O servidor manda um ping a cada `KEEPALIVE`: proxies como o Cloudflare
-//! Tunnel encerram WebSockets sem tráfego por ~100 s, o que derrubaria um
-//! terminal parado.
+//! The server sends a ping every `KEEPALIVE`: proxies such as Cloudflare
+//! Tunnel close WebSockets with no traffic for ~100 s, which would drop an
+//! idle terminal.
 
 use std::io::{Read, Write};
 
@@ -21,7 +21,7 @@ use tmuxlive_proto::ClientMsg;
 
 use crate::tmux::Tmux;
 
-/// Intervalo entre pings no WebSocket (abaixo do timeout ocioso de proxies).
+/// Interval between WebSocket pings (below proxies' idle timeout).
 const KEEPALIVE: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn size(cols: u16, rows: u16) -> PtySize {
@@ -91,7 +91,7 @@ pub async fn bridge(socket: WebSocket, tmux: Tmux, session: u32, cols: u16, rows
                 Some(data) => {
                     if ws_tx.send(Message::Binary(data.into())).await.is_err() { break; }
                 }
-                None => break, // tmux saiu (sessão encerrada ou detach)
+                None => break, // tmux exited (session killed or detached)
             },
             msg = ws_rx.next() => match msg {
                 Some(Ok(Message::Binary(b))) => { let _ = in_tx.send(b.to_vec()); }

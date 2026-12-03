@@ -1,0 +1,75 @@
+name: Release automática
+
+# A cada merge (push) na main: define a versão, cria a tag e publica a release
+# (binários, pacotes, Homebrew, AUR) e o site no GitHub Pages.
+#
+# - Se o Cargo.toml já traz uma versão sem tag (subida à mão no PR, para minor
+#   ou major), usa essa versão.
+# - Senão, sobe o patch (0.5.0 → 0.5.1) e commita "Versão X" na main.
+#
+# O commit e a tag são feitos com o GITHUB_TOKEN, que não dispara outros
+# workflows: por isso a release é chamada aqui, e não pelo push da tag.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# merges seguidos viram releases em fila, uma por vez
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Versão e tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: v
+        run: |
+          set -euo pipefail
+          git fetch --tags --force -q
+          has_tag() { git rev-parse -q --verify "refs/tags/v$1" >/dev/null; }
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if has_tag "$version"; then
+            IFS=. read -r major minor patch <<<"$version"
+            patch=$((patch + 1))
+            while has_tag "$major.$minor.$patch"; do patch=$((patch + 1)); done
+            new="$major.$minor.$patch"
+            sed -i "0,/^version = \"$version\"/s//version = \"$new\"/" Cargo.toml
+            cargo update -w
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qam "Versão $new"
+            # outro merge pode ter chegado enquanto isso: rebase e tenta de novo
+            for _ in 1 2 3; do
+              git push -q origin HEAD:main && break
+              git pull -q --rebase origin main
+            done
+            version="$new"
+          fi
+          git tag "v$version"
+          git push -q origin "v$version"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "### Release v$version" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Release
+    needs: version
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+    secrets: inherit

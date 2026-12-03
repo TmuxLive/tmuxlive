@@ -65,8 +65,11 @@ valendo.
 1. Uma única vez: `bash scripts/setup-release-secrets.sh` (gera as chaves,
    cria os secrets, o tap do Homebrew, o acesso ao AUR e ativa o Pages) e
    commite `keys/release-signing.pub` e `keys/packages.asc`.
-2. Atualize `version` no `Cargo.toml` da raiz e publique a tag:
-   `git tag v0.5.0 && git push origin v0.5.0`.
+2. Faça o merge na `main`: cada merge vira uma release. O workflow
+   `Release automática` sobe o patch (0.5.0 → 0.5.1), commita "Versão X" na
+   `main`, cria a tag e publica tudo. Para uma versão minor ou major, suba o
+   `version` do `Cargo.toml` no próprio PR; sem tag para ela, o CI usa essa
+   versão em vez de subir o patch. Uma tag `v*` enviada à mão também publica.
 
 O workflow `Release` compila o servidor para Linux (x86_64/ARM, estático) e o
 app para Linux (glibc), macOS e Windows, gera deb/rpm/Arch/MSI/Flatpak, publica

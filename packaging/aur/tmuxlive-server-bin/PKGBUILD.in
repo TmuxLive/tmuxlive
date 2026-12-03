@@ -21,4 +21,5 @@ package() {
   install -Dm755 tmuxlive-server "${pkgdir}/usr/bin/tmuxlive-server"
   install -Dm644 systemd/tmuxlive-server.service "${pkgdir}/usr/lib/systemd/user/tmuxlive-server.service"
   install -Dm644 README.md "${pkgdir}/usr/share/doc/tmuxlive-server/README.md"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }

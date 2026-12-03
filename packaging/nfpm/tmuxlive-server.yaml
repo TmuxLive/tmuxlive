@@ -26,6 +26,16 @@ contents:
       mode: 0644
   - src: README.md
     dst: /usr/share/doc/tmuxlive-server/README.md
+  # MIT: the license travels with the binary (Debian reads doc/<pkg>/copyright)
+  - src: LICENSE
+    dst: /usr/share/doc/tmuxlive-server/copyright
+    packager: deb
+  - src: LICENSE
+    dst: /usr/share/licenses/tmuxlive-server/LICENSE
+    packager: rpm
+  - src: LICENSE
+    dst: /usr/share/licenses/tmuxlive-server/LICENSE
+    packager: archlinux
 scripts:
   postinstall: packaging/nfpm/server-postinstall.sh
 rpm:

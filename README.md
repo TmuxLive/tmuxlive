@@ -244,3 +244,9 @@ GET    /ws/attach/{sid}                  ?cols=&rows=  terminal WebSocket
 
 On the WebSocket, binary messages carry keyboard bytes and bring back the
 terminal output. Text messages `{"type":"resize","cols":N,"rows":N}` set the size.
+
+## License
+
+TmuxLive is open source under the [MIT license](LICENSE): you can use, copy,
+modify and distribute it, including commercially, as long as the copyright and
+license notice go along.

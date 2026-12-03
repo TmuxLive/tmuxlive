@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-03T19:30:00Z",
+  "generatedAt": "2026-12-03T21:41:53+00:00",
   "title": "Design System: TmuxLive",
   "extensions": {
     "colorMeta": {
@@ -243,6 +243,12 @@
           "#ffaca0",
           "#ffd7cc"
         ]
+      },
+      "scrim": {
+        "role": "neutral",
+        "displayName": "Véu",
+        "canonical": "rgba(0, 0, 0, 0.59)",
+        "purpose": "Atrás de diálogos e da ajuda; o que fica atrás não reage nem mostra dicas."
       }
     },
     "typographyMeta": {
@@ -307,6 +313,13 @@
         "value": "1px",
         "purpose": "Bordas, foco, anel do terminal."
       }
+    ],
+    "breakpoints": [
+      {
+        "name": "site-compact",
+        "value": "860px",
+        "purpose": "Site: abaixo disso o trilho vira faixa no topo e a tira de abas some. O app não tem pontos de quebra."
+      }
     ]
   },
   "components": [
@@ -362,7 +375,7 @@
       "name": "Aba",
       "kind": "nav",
       "refersTo": "tab-selected",
-      "description": "Pílula com traço do link, rótulo e fechar; selecionada em fundo selecionado.",
+      "description": "Pílula com traço do link, rótulo e fechar; selecionada em fundo selecionado. Aba ativa: fundo selecionado e contorno de 1 px em secundário (#9aa4b0), 3:1 contra a tira e contra o próprio fundo.",
       "html": "<div class=\"ds-tabs\"><span class=\"ds-tab\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#4cc38a\" stroke-width=\"2.5\"/></svg><span>prod · deploy</span></span><span class=\"ds-tab ds-tab-sel\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line x1=\"1\" y1=\"9\" x2=\"5.6\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/><line x1=\"10.4\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#e3a53c\" stroke-width=\"2.5\"/></svg><span>lab · build</span></span></div>",
       "css": ".ds-tabs{display:flex;gap:8px;background:#0e1014;padding:4px;} .ds-tab{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:5px;background:#0e1014;color:#9aa4b0;font:14px system-ui,sans-serif;cursor:pointer;} .ds-tab:hover{color:#dfe4ea;} .ds-tab-sel{background:#2a3647;color:#dfe4ea;}"
     },
@@ -380,7 +393,7 @@
       "refersTo": "status-bar",
       "description": "Trilho de 30 px com o link ativo à esquerda; o texto do estado só ganha cor quando pede atenção.",
       "html": "<div class=\"ds-status\"><svg width=\"16\" height=\"18\" viewBox=\"0 0 16 18\"><line class=\"ds-dash\" x1=\"1\" y1=\"9\" x2=\"15\" y2=\"9\" stroke=\"#6aa8ff\" stroke-width=\"2.5\" stroke-dasharray=\"2 2\"/></svg><span class=\"ds-st-name\">prod · deploy</span><span class=\"ds-st-state\">Reconectando…</span><span class=\"ds-st-sp\"></span><span class=\"ds-st-ver\">0.4.0</span></div>",
-      "css": ".ds-status{display:flex;align-items:center;gap:8px;min-height:30px;padding:2px 10px;background:#14181f;font:14px system-ui,sans-serif;width:520px;} .ds-st-name{color:#dfe4ea;} .ds-st-state{color:#6aa8ff;} .ds-st-sp{flex:1;} .ds-st-ver{color:#808a97;font-size:12px;} .ds-dash{animation:ds-walk .22s linear infinite;} @keyframes ds-walk{to{stroke-dashoffset:-4;}}"
+      "css": ".ds-status{display:flex;align-items:center;gap:8px;height: 35px;padding:2px 10px;background:#14181f;font:14px system-ui,sans-serif;width:520px;} .ds-st-name{color:#dfe4ea;} .ds-st-state{color:#6aa8ff;} .ds-st-sp{flex:1;} .ds-st-ver{color:#808a97;font-size:12px;} .ds-dash{animation:ds-walk .22s linear infinite;} @keyframes ds-walk{to{stroke-dashoffset:-4;}}"
     }
   ],
   "narrative": {
@@ -423,27 +436,27 @@
       {
         "name": "The Tonal-Stack Rule",
         "body": "Superfícies fixas (trilho, barra, área central, abas, cartões) não têm sombra; separam-se por tom e, quando precisam, por borda de 1 px. Sombra é só para o que flutua.",
-        "section": "elevation"
+        "section": "elevation & depth"
       }
     ],
     "dos": [
-      "Do mostrar o estado do link com o traço desenhado, na forma e na cor do estado, em todo lugar que represente um servidor ou um terminal.",
-      "Do manter o texto do estado ao lado ou na dica do traço (\"Conexão segura\", \"Sem HTTPS: o token trafega aberto\", \"Reconectando…\", \"Fora do ar\").",
-      "Do usar verde, âmbar, azul e vermelho só para estado, sucesso, erro, ação destrutiva ou aviso.",
-      "Do fazer a ação principal de um diálogo branca (texto sobre campo) e a destrutiva vermelha com o verbo da ação.",
-      "Do manter alvos de 24 × 24 px, cantos 5/6/8 px e bordas de 1 px.",
-      "Do criar hierarquia com tom (texto, apagado, tênue) e tamanho (17/14/12 px), em Regular.",
-      "Do desenhar ícones novos em traço de 1,6 px no mesmo quadro de 24 px.",
-      "Do dizer, em toda perda de conexão, que a sessão continua no servidor."
+      "**Do** mostrar o estado do link com o traço desenhado, na forma e na cor do estado, em todo lugar que represente um servidor ou um terminal.",
+      "**Do** manter o texto do estado ao lado ou na dica do traço (\"Conexão segura\", \"Sem HTTPS: o token trafega aberto\", \"Reconectando…\", \"Fora do ar\").",
+      "**Do** usar verde, âmbar, azul e vermelho só para estado, sucesso, erro, ação destrutiva ou aviso.",
+      "**Do** fazer a ação principal de um diálogo branca (texto sobre campo) e a destrutiva vermelha com o verbo da ação.",
+      "**Do** manter alvos de 24 × 24 px, cantos 5/6/8 px e bordas de 1 px.",
+      "**Do** criar hierarquia com tom (texto, apagado, tênue) e tamanho (17/14/12 px), em Regular.",
+      "**Do** desenhar ícones novos em traço de 1,6 px no mesmo quadro de 24 px.",
+      "**Do** dizer, em toda perda de conexão, que a sessão continua no servidor."
     ],
     "donts": [
-      "Don't usar um ponto colorido (semáforo) para o estado do link, nem cor sem a forma correspondente.",
-      "Don't usar cor de estado como acento, marca ou destaque de navegação.",
-      "Don't trocar a sessão por um muro vermelho de erro quando o link cai; o último quadro fica visível e esmaecido.",
-      "Don't usar fonte de ícones ou emoji como ícone de interface.",
-      "Don't usar monoespaçada em rótulos, títulos ou estados.",
-      "Don't pôr sombra em superfícies fixas (trilho, barra, abas, cartões).",
-      "Don't usar negrito para hierarquia."
+      "**Don't** usar um ponto colorido (semáforo) para o estado do link, nem cor sem a forma correspondente.",
+      "**Don't** usar cor de estado como acento, marca ou destaque de navegação.",
+      "**Don't** trocar a sessão por um muro vermelho de erro quando o link cai; o último quadro fica visível e esmaecido.",
+      "**Don't** usar fonte de ícones ou emoji como ícone de interface.",
+      "**Don't** usar monoespaçada em rótulos, títulos ou estados.",
+      "**Don't** pôr sombra em superfícies fixas (trilho, barra, abas, cartões).",
+      "**Don't** usar negrito para hierarquia."
     ]
   }
 }

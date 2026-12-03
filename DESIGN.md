@@ -19,6 +19,7 @@ colors:
   link-reconnect: "#6aa8ff"
   link-down: "#e5655c"
   danger: "#b83f36"
+  scrim: "rgba(0, 0, 0, 0.59)"
 typography:
   heading:
     fontFamily: "system sans-serif (fontconfig sans-serif Regular; Helvetica no macOS; Segoe UI no Windows)"
@@ -114,7 +115,7 @@ components:
     backgroundColor: "{colors.rail}"
     textColor: "{colors.muted}"
     padding: "2px 10px"
-    height: "30px"
+    height: "35px"
 ---
 
 # Design System: TmuxLive
@@ -199,9 +200,11 @@ Janela de três regiões fixas, pensada para N servidores:
 
 - **Trilho lateral** à esquerda: 270 px por padrão, redimensionável, mínimo 200 px; margem interna 10 px na horizontal e 4 px na vertical. Cabeçalho "Servidores" com botão de adicionar; cada servidor é uma linha recolhível (traço do link 16 × 18 px, nome, marca "padrão", contagem quando recolhido, botões + e ⋯ à direita) com as sessões recuadas abaixo e as janelas e painéis dentro delas. Servidor fora do ar mostra uma linha de 12 px com a contagem regressiva e o botão de tentar de novo. Filtro aparece só a partir de alguns servidores. 6 px entre servidores.
 - **Área central** em campo do terminal com margem de 4 px: tira de abas, 4 px, terminal. Sem abas, um cartão centralizado (largura máxima 540 px, 14% da altura acima) com boas-vindas, erro de configuração ou a lista para abrir sessão.
-- **Barra de status** embaixo: altura mínima 30 px, margem 2 × 10 px. Resumo do link ativo sempre à esquerda (traço, servidor · sessão, texto do estado), com o aviso corrente depois de um separador; à direita Ajuda, idioma, separador, A− tamanho A+, atualização disponível e a dica "clique no terminal para digitar".
+- **Barra de status** embaixo: 35 px de altura, margem 2 × 10 px. Resumo do link ativo sempre à esquerda (traço, servidor · sessão, texto do estado), com o aviso corrente depois de um separador; à direita Ajuda, idioma, separador, A− tamanho A+, atualização disponível e a dica "clique no terminal para digitar".
 
 Ritmo: espaçamento entre itens 8 px na horizontal e 4 px na vertical; recuo de 16 px por nível; respiros verticais de 4, 6, 8, 10, 12, 14 e 16 px dentro de diálogos e cartões. O terminal desenha as células a 6 px da esquerda e 8 px do topo. O diálogo de servidor tem 460 px de largura; a ajuda, 600 px. Diálogos e ajuda ficam sobre um véu preto a ~60%, e o que está atrás não reage nem mostra dicas.
+
+**Site (`packaging/site`)**: a página de instalação e documentação usa os mesmos tokens e a mesma anatomia do app, para quem chega reconhecer a janela: trilho de seções à esquerda (264 px, fixo), tira com uma aba e a borda de conexão de 2 px, conteúdo em campo com coluna de leitura de 820 px e barra de status de 36 px embaixo. Abaixo de 860 px o trilho vira uma faixa horizontal no topo e a tira de abas some. No site o traço aparece só onde descreve estado (legenda, miniatura do app, barra), nunca como enfeite de navegação.
 
 ### Named Rules
 **The 24-Pixel Rule.** Todo alvo clicável tem pelo menos 24 × 24 px (tamanho de interação do egui e dos botões de ícone).
@@ -264,7 +267,12 @@ Conectando e Reconectando dividem forma e cor; o que os distingue é o texto ("C
 - Linhas recolhíveis do egui. Servidor online: nome em texto; fora do ar: nome apagado com o traço cortado e a linha de nova tentativa.
 - Sessão aberta em texto com a marca "aberta" tênue; fechada em apagado; ativa com o fundo de seleção.
 - Janela "índice · nome" (ativa em texto, outras apagadas); painéis em 12 px, recuados, só quando há mais de um.
-- Cada linha tem menu ⋯ e o mesmo menu no clique direito; ações destrutivas em vermelho caído.
+- Cada linha tem menu ⋯ e o mesmo menu no clique direito; ações destrutivas em vermelho caído. Numa sessão que já tem aba, a primeira ação é "Ir para a aba".
+- Painel: "Painel N · comando". Diretório e tamanho ficam na dica; no trilho, eles mudavam a cada redimensionamento e empurravam o ⋯.
+- O trilho não alarga com o conteúdo: textos longos quebram em linhas (a causa do servidor fora do ar) ou são curtos por desenho.
+- Servidor fora do ar: a causa provável em linguagem simples, inteira. A mensagem técnica do erro aparece só com um clique na causa, rotulada "Mensagem técnica".
+- No cartão "Abrir uma sessão", o servidor fora do ar segue o padrão do trilho (nome e estado em secundário; vermelho só no traço), e o servidor que ainda conecta aparece com "Conectando…".
+- Clique de mouse no trilho devolve o teclado ao terminal da aba ativa; Ctrl+Shift+E leva o teclado ao trilho.
 
 ### Terminal
 - Campo quase preto, borda superior com o traço do link na largura toda.
@@ -279,7 +287,7 @@ Conectando e Reconectando dividem forma e cor; o que os distingue é o texto ("C
 - Trilho com borda de 1 px, cantos 8 px, padding 24 px, largura máxima 540 px, centralizado. Boas-vindas: título, introdução em apagado, passos numerados e linhas de código (monoespaçada sobre campo, com "Copiar").
 
 ### Status Bar
-- Trilho, 30 px. O estado do link ativo é o primeiro elemento: glifo, "servidor · sessão" em texto, estado em apagado quando seguro ou na cor do estado quando pede atenção. Avisos substituem esse resumo: sucesso em verde por alguns segundos, erro em vermelho até ser dispensado (botão ×).
+- Trilho, 35 px. O estado do link ativo é o primeiro elemento: glifo, "servidor · sessão" em texto, estado em apagado quando seguro ou na cor do estado quando pede atenção. Avisos substituem esse resumo: sucesso em verde por alguns segundos, erro em vermelho até ser dispensado (botão ×).
 
 ## Do's and Don'ts
 
@@ -301,11 +309,3 @@ Conectando e Reconectando dividem forma e cor; o que os distingue é o texto ("C
 - **Don't** usar monoespaçada em rótulos, títulos ou estados.
 - **Don't** pôr sombra em superfícies fixas (trilho, barra, abas, cartões).
 - **Don't** usar negrito para hierarquia.
-
-## Trilho: regras da rodada 4
-
-- Painel: "Painel N · comando". Diretório e tamanho ficam na dica; no trilho, eles mudavam a cada redimensionamento e empurravam o ⋯.
-- O trilho não alarga com o conteúdo: textos longos quebram em linhas (a causa do servidor fora do ar) ou são curtos por desenho.
-- Servidor fora do ar: a causa provável em linguagem simples, inteira. A mensagem técnica do erro aparece só com um clique na causa, rotulada "Mensagem técnica".
-- No cartão "Abrir uma sessão", o servidor fora do ar segue o padrão do trilho (nome e estado em secundário; vermelho só no traço), e o servidor que ainda conecta aparece com "Conectando…".
-- Clique de mouse no trilho devolve o teclado ao terminal da aba ativa; Ctrl+Shift+E leva o teclado ao trilho.

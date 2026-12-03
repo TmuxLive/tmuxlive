@@ -6,110 +6,112 @@
 
 web
 
-O cliente é um app gráfico de desktop (egui) com o mesmo visual em Linux, macOS e
-Windows; não segue as convenções visuais de cada sistema. A única superfície web
-é a página de instalação.
+The client is a graphical desktop app (egui) with the same look on Linux, macOS
+and Windows; it does not follow each system's visual conventions. The only web
+surface is the installation page.
 
 ## Users
 
-Dev ou sysadmin que trabalha sozinho e mantém as próprias VPS (projetos pessoais,
-freelas, pequenos SaaS). Quer voltar às sessões tmux dessas máquinas a partir do
-computador dele, sem montar e manter SSH para cada uma, e sem medo de perder o que
-está rodando.
+A dev or sysadmin who works alone and maintains their own VPSes (personal
+projects, freelance work, small SaaS). They want to get back to those machines'
+tmux sessions from their own computer, without setting up and maintaining SSH
+for each one, and without fear of losing what is running.
 
-Equipes, contas compartilhadas e permissões por pessoa não são o público hoje.
+Teams, shared accounts and per-person permissions are not the audience today.
 
 ## Product Purpose
 
-Gerenciar as sessões tmux de várias VPS a partir do computador: ver servidores,
-sessões, janelas e painéis, abrir uma sessão ao vivo, criar, dividir, renomear e
-encerrar, tudo sem SSH.
+Manage the tmux sessions of several VPSes from your computer: see servers,
+sessions, windows and panes, open a live session, create, split, rename and
+kill, all without SSH.
 
-Sucesso: abrir o app e estar dentro de uma sessão de qualquer servidor em
-segundos, com a certeza de que fechar a janela ou cair a conexão não derruba nada.
+Success: open the app and be inside a session on any server within seconds,
+certain that closing the window or losing the connection brings nothing down.
 
 ## Positioning
 
-Os quatro diferenciais confirmados em relação a ssh + tmux ou a clientes SSH:
+The four confirmed differentiators against ssh + tmux or SSH clients:
 
-- **Sem SSH exposto:** o servidor fala HTTPS com token e escuta só em loopback;
-  o acesso de fora passa por Cloudflare Tunnel, proxy reverso com TLS ou túnel
-  SSH. Nenhuma porta precisa ficar aberta na VPS.
-- **Sessões nunca morrem:** fechar uma aba só desanexa; `exit` no último shell
-  reinicia o shell em vez de destruir a sessão (proteção contra exit).
-- **Vários servidores:** as sessões de N servidores ficam visíveis e operáveis
-  ao mesmo tempo, na mesma janela.
-- **Instalação trivial:** um comando ou um pacote por plataforma, com
-  auto-update assinado.
+- **No exposed SSH:** the server speaks HTTPS with a token and listens only on
+  loopback; outside access goes through Cloudflare Tunnel, a TLS reverse proxy
+  or an SSH tunnel. No port has to be open on the VPS.
+- **Sessions never die:** closing a tab only detaches; `exit` in the last shell
+  restarts the shell instead of destroying the session (exit guard).
+- **Several servers:** the sessions of N servers are visible and usable at the
+  same time, in the same window.
+- **Trivial install:** one command or one package per platform, with signed
+  auto-update.
 
 ## Operating Context
 
-- **Na VPS (Linux):** `tmuxlive-server`, rodando como o mesmo usuário dono das
-  sessões tmux, como serviço systemd do usuário. Escuta em `127.0.0.1:7681`.
-  Instalação por `install.sh … server`, apt, dnf ou AUR.
-- **Exposição:** Cloudflare Tunnel (`cloudflared`, opcionalmente com Cloudflare
-  Access e service token), proxy reverso HTTPS (nginx) ou túnel SSH. O token do
-  servidor fica em `~/.config/tmuxlive/token`.
-- **Na máquina do usuário:** o app `tmuxlive` (Linux com glibc 2.35+, macOS,
-  Windows). Os servidores ficam salvos em `client.toml` (nome, URL, token e o
-  service token do Access, se houver), com permissão 600.
-- **Canais de distribuição:** GitHub Releases (`SHA256SUMS` assinado com
-  Ed25519), repositórios apt/dnf/Flatpak no GitHub Pages, AUR, Homebrew e MSI
-  por usuário no Windows. A página de instalação mora no mesmo Pages que os
-  repositórios.
+- **On the VPS (Linux):** `tmuxlive-server`, running as the same user that owns
+  the tmux sessions, as a systemd user service. Listens on `127.0.0.1:7681`.
+  Installed with `install.sh … server`, apt, dnf or the AUR.
+- **Exposure:** Cloudflare Tunnel (`cloudflared`, optionally with Cloudflare
+  Access and a service token), an HTTPS reverse proxy (nginx) or an SSH tunnel.
+  The server token lives in `~/.config/tmuxlive/token`.
+- **On the user's machine:** the `tmuxlive` app (Linux with glibc 2.35+, macOS,
+  Windows). Servers are saved in `client.toml` (name, URL, token and the Access
+  service token, if any), with mode 600.
+- **Distribution channels:** GitHub Releases (`SHA256SUMS` signed with
+  Ed25519), apt/dnf/Flatpak repositories on GitHub Pages, the AUR, Homebrew and
+  a per-user MSI on Windows. The installation page lives on the same Pages site
+  as the repositories. Every merge to `main` publishes a release.
 
 ## Capabilities and Constraints
 
-- **API do servidor:** sessões, janelas e painéis do tmux (listar, criar,
-  renomear, selecionar, dividir, zoom, encerrar, enviar teclas, capturar) e um
-  WebSocket por sessão para o terminal ao vivo, com ping a cada 30 s para
-  atravessar proxies com timeout de inatividade.
-- **Segurança:** quem tem o token tem um shell na VPS. A interface avisa quando
-  a conexão não usa HTTPS. Atualizações só são aceitas com assinatura válida.
-- **Decidido em 2026-12-03:** o app gráfico é o único cliente. O antigo
-  `tmuxlive` de terminal (TUI e subcomandos de CLI) foi removido; o app assumiu
-  o nome `tmuxlive` em todos os pacotes, e login, servidores e todas as ações
-  ficam na janela.
-- **Decidido em 2026-12-03:** a interface e a documentação devem ser bilíngues
-  (português do Brasil e inglês). A interface do app já é: todos os textos
-  ficam nos catálogos Fluent `crates/client/locales/{pt-BR,en}/main.ftl`, com o
-  idioma do sistema por padrão e a escolha salva em `client.toml`. Ainda só em
-  português: README, página de instalação e mensagens do servidor e do
-  auto-update.
-- **Fica:** a página de instalação (`packaging/site/index.html`) e o
-  `tmuxlive-server` com suas opções de linha de comando.
-- **Auto-update:** o app e o servidor se atualizam sozinhos quando instalados
-  de forma independente (`install.sh`, MSI); pelos gerenciadores de pacotes, só
-  avisam.
-- **Em aberto:** seleção e cópia de texto no terminal ainda não existem.
+- **Server API:** tmux sessions, windows and panes (list, create, rename,
+  select, split, zoom, kill, send keys, capture) and one WebSocket per session
+  for the live terminal, with a ping every 30 s to get through proxies with an
+  idle timeout.
+- **Security:** whoever has the token has a shell on the VPS. The interface
+  warns when the connection does not use HTTPS. Updates are only accepted with
+  a valid signature.
+- **Decided on 2026-12-03:** the graphical app is the only client. The old
+  terminal `tmuxlive` (TUI and CLI subcommands) was removed; the app took the
+  `tmuxlive` name in every package, and login, servers and all actions live in
+  the window.
+- **Decided on 2026-12-03:** the app interface is bilingual (Brazilian
+  Portuguese and English): every string lives in the Fluent catalogs
+  `crates/client/locales/{pt-BR,en}/main.ftl`, following the system language by
+  default, with the choice saved in `client.toml`.
+- **Decided on 2026-12-03:** the installation page is bilingual like the app:
+  English in the HTML, Portuguese from a catalog in the page, following the
+  browser language, with a picker in the status bar ("Auto · en").
+- **Decided on 2026-12-03:** everything else is English only: README, design
+  docs, code comments, server and auto-update messages, CI and packaging.
+- **Stays:** the installation page (`packaging/site/index.html`) and
+  `tmuxlive-server` with its command-line options.
+- **Auto-update:** the app and the server update themselves when installed
+  standalone (`install.sh`, MSI); through package managers, they only notify.
 
 ## Brand Commitments
 
-- Nome: **TmuxLive** (o servidor é `tmuxlive-server`; o app aparece como
-  "TmuxLive" nos menus).
-- ID do app: `io.github.TmuxLive.tmuxlive`.
-- Ícone atual: `packaging/desktop/tmuxlive.svg` (criado junto com o app gráfico;
-  ainda não confirmado como definitivo).
-- Licença MIT.
+- Name: **TmuxLive** (the server is `tmuxlive-server`; the app shows up as
+  "TmuxLive" in menus).
+- App ID: `io.github.TmuxLive.tmuxlive`.
+- Current icon: `packaging/desktop/tmuxlive.svg` (made together with the
+  graphical app; not yet confirmed as final).
+- MIT license.
 
 ## Evidence on Hand
 
-- README com instalação, segurança, túnel e API: `README.md`.
-- Configuração de deploy: `deploy/cloudflared/config.yml`, `deploy/nginx.conf`,
+- README with installation, security, tunnel and API: `README.md`.
+- Deploy configuration: `deploy/cloudflared/config.yml`, `deploy/nginx.conf`,
   `packaging/systemd/tmuxlive-server.service`.
-- Não há depoimentos, clientes, números de uso, benchmarks nem capturas de tela
-  publicadas. Nada disso deve ser inventado.
+- There are no testimonials, customers, usage numbers, benchmarks or published
+  screenshots. None of that may be invented.
 
 ## Product Principles
 
-1. **A sessão é do usuário.** Fechar, desconectar ou sair nunca encerra uma
-   sessão; encerrar exige uma ação explícita e confirmada.
-2. **Seguro por padrão.** Loopback, HTTPS e token são o caminho normal; a
-   interface nunca facilita um atalho inseguro e diz quando a conexão está
-   exposta.
-3. **Vários servidores são o caso normal.** Toda tela é pensada para N
-   servidores, inclusive os fora do ar.
-4. **Do zero ao terminal sem atrito.** Instalar, adicionar um servidor e abrir
-   uma sessão devem levar minutos na primeira vez e segundos depois.
-5. **Bilíngue de verdade.** Português e inglês com o mesmo cuidado; nenhum texto
-   fixo num idioma só.
+1. **The session belongs to the user.** Closing, disconnecting or quitting
+   never kills a session; killing takes an explicit, confirmed action.
+2. **Secure by default.** Loopback, HTTPS and the token are the normal path;
+   the interface never makes an insecure shortcut easier and says when the
+   connection is exposed.
+3. **Several servers are the normal case.** Every screen is designed for N
+   servers, including those that are down.
+4. **From zero to terminal without friction.** Installing, adding a server and
+   opening a session should take minutes the first time and seconds after that.
+5. **Truly bilingual.** Portuguese and English get the same care in the app and
+   on the installation page; no hard-coded string in a single language.

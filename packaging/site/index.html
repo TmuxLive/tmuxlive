@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TmuxLive: sessões tmux da sua VPS numa janela</title>
-<meta name="description" content="App de desktop para abrir, organizar e recuperar sessões tmux de várias VPS, por HTTPS, sem SSH. Instalação e guia de uso.">
+<title>TmuxLive: your VPS tmux sessions in one window</title>
+<meta name="description" content="Desktop app to open, organize and recover the tmux sessions of several VPSes, over HTTPS, without SSH. Installation and user guide.">
 <meta name="color-scheme" content="dark">
 <style>
   :root {
@@ -31,7 +31,7 @@
           background: var(--surface); border: 1px solid var(--edge); border-radius: 5px; padding: 2px 8px; cursor: pointer; }
   .copy:hover { background: var(--hover); }
 
-  /* ---------- trilho ---------- */
+  /* ---------- rail ---------- */
   .rail { position: fixed; inset: 0 auto var(--bar-h) 0; width: var(--rail-w); background: var(--rail);
           border-right: 1px solid var(--border); padding: 14px 10px; overflow-y: auto; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px 12px; color: var(--text); text-decoration: none; }
@@ -47,7 +47,7 @@
   .rail ul ul a { color: var(--muted); min-height: 27px; font-size: 14px; }
   .rail .mark { margin-left: auto; font-size: 12px; color: var(--faint); }
 
-  /* ---------- traço de conexão ---------- */
+  /* ---------- connection line ---------- */
   .ln { display: inline-block; width: 16px; height: 4px; flex: none; vertical-align: middle; position: relative; }
   .ln.secure { background: var(--link); border-radius: 2px; }
   .ln.exposed { background: linear-gradient(90deg, var(--exposed) 0 5px, transparent 5px 11px, var(--exposed) 11px); }
@@ -59,7 +59,7 @@
   @keyframes travel { from { transform: translateX(-5px); } to { transform: translateX(16px); } }
   @media (prefers-reduced-motion: reduce) { .ln.connecting::after, .ln.reconnecting::after { animation: none; left: 5px; } }
 
-  /* ---------- área central ---------- */
+  /* ---------- central area ---------- */
   .main { margin-left: var(--rail-w); padding-bottom: var(--bar-h); }
   .tabs { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; height: 44px; padding: 6px 12px 0;
           background: var(--field); }
@@ -81,7 +81,7 @@
   .btn.primary { background: var(--link); border-color: var(--link); color: #0c1a12; font-weight: 600; }
   .btn.primary:hover { filter: brightness(1.08); }
 
-  /* ---------- miniatura do app ---------- */
+  /* ---------- app thumbnail ---------- */
   .mock { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--field);
           display: grid; grid-template-columns: 200px 1fr; grid-template-rows: 1fr 28px; height: 300px; margin: 8px 0 4px;
           font-size: 13px; user-select: none; }
@@ -103,7 +103,7 @@
   .m-bar .w { color: var(--exposed); }
   .caption { font-size: 13px; color: var(--faint); margin: 0 0 8px; }
 
-  /* ---------- listas, tabelas, passos ---------- */
+  /* ---------- lists, tables, steps ---------- */
   .legend { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
   .legend li { display: flex; align-items: baseline; gap: 12px; }
   .legend .ln { position: relative; top: -3px; }
@@ -123,12 +123,17 @@
   summary { cursor: pointer; padding: 9px 14px; font-weight: 600; }
   details > div { padding: 0 14px 10px; }
 
-  /* ---------- barra de status ---------- */
+  /* ---------- status bar ---------- */
   .status { position: fixed; left: 0; right: 0; bottom: 0; height: var(--bar-h); z-index: 3; background: var(--rail);
             border-top: 1px solid var(--border); display: flex; align-items: center; gap: 10px; padding: 0 12px; font-size: 13px; color: var(--muted); }
   .status .sp { margin-left: auto; }
+  .status > span { white-space: nowrap; }
   .status a { color: var(--text); text-decoration: none; border: 1px solid var(--edge); border-radius: 5px; padding: 1px 9px; background: var(--surface); }
   .status a:hover { background: var(--hover); }
+  .status select { font: 13px var(--sans); color: var(--text); background: var(--surface); border: 1px solid var(--edge);
+                   border-radius: 5px; padding: 1px 6px; min-height: 24px; cursor: pointer; }
+  .status select:hover { background: var(--hover); }
+  .status select:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
   @media (max-width: 860px) {
     .rail { position: sticky; top: 0; inset: auto; width: auto; height: auto; z-index: 4; display: flex; align-items: center;
@@ -146,87 +151,87 @@
 <body>
 
 <aside class="rail">
-  <a class="brand" href="#inicio" aria-label="TmuxLive, início">
+  <a class="brand" href="#home" aria-label="TmuxLive, home" data-i18n-aria="brand-aria">
     <svg viewBox="0 0 256 256" aria-hidden="true"><rect x="12" y="12" width="232" height="232" rx="44" fill="#16161a"/><rect x="12" y="12" width="232" height="232" rx="44" fill="none" stroke="#3fb950" stroke-width="10"/><polyline points="44,96 84,128 44,160" fill="none" stroke="#3fb950" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/><line x1="62" y1="188" x2="112" y2="188" stroke="#3fb950" stroke-width="18" stroke-linecap="round"/><line x1="136" y1="40" x2="136" y2="216" stroke="#2d333b" stroke-width="8"/><circle cx="200" cy="62" r="13" fill="#e5534b"/></svg>
     <b>TmuxLive</b>
   </a>
-  <nav aria-label="Seções">
-    <p class="label">Documentação</p>
+  <nav aria-label="Sections" data-i18n-aria="nav-aria">
+    <p class="label" data-i18n="nav-docs">Documentation</p>
     <ul>
-      <li><a href="#inicio">Início</a></li>
-      <li><a href="#instalar">Instalar</a>
-        <ul><li><a href="#app">App</a></li><li><a href="#servidor">Servidor na VPS</a></li></ul></li>
-      <li><a href="#primeiros-passos">Primeiros passos</a></li>
-      <li><a href="#usar">Usar o app</a>
-        <ul><li><a href="#traco">O traço de conexão</a></li><li><a href="#sessoes">Sessões e abas</a></li>
-            <li><a href="#queda">Quedas</a></li><li><a href="#terminal">Terminal</a></li></ul></li>
-      <li><a href="#atalhos">Atalhos</a></li>
-      <li><a href="#https">HTTPS e túneis</a></li>
-      <li><a href="#config">Configuração</a></li>
-      <li><a href="#problemas">Problemas comuns</a></li>
-      <li><a href="#verificacao">Verificação</a></li>
+      <li><a href="#home" data-i18n="nav-home">Home</a></li>
+      <li><a href="#install" data-i18n="nav-install">Install</a>
+        <ul><li><a href="#app">App</a></li><li><a href="#server" data-i18n="nav-server">Server on the VPS</a></li></ul></li>
+      <li><a href="#first-steps" data-i18n="nav-first">First steps</a></li>
+      <li><a href="#use" data-i18n="nav-use">Using the app</a>
+        <ul><li><a href="#line" data-i18n="nav-line">The connection line</a></li><li><a href="#sessions" data-i18n="nav-sessions">Sessions and tabs</a></li>
+            <li><a href="#drops" data-i18n="nav-drops">Dropped connections</a></li><li><a href="#terminal">Terminal</a></li></ul></li>
+      <li><a href="#shortcuts" data-i18n="nav-shortcuts">Shortcuts</a></li>
+      <li><a href="#https" data-i18n="nav-https">HTTPS and tunnels</a></li>
+      <li><a href="#config" data-i18n="nav-config">Configuration</a></li>
+      <li><a href="#troubleshooting" data-i18n="nav-trouble">Troubleshooting</a></li>
+      <li><a href="#verification" data-i18n="nav-verify">Verification</a></li>
     </ul>
   </nav>
 </aside>
 
 <div class="main">
-  <div class="tabs" aria-hidden="true"><span class="tab on"><span class="ln secure"></span>tmuxlive · documentação</span></div>
+  <div class="tabs" aria-hidden="true"><span class="tab on"><span class="ln secure"></span><span data-i18n="tab">tmuxlive · docs</span></span></div>
 
   <main class="doc">
-  <section id="inicio">
-    <h1>Suas sessões tmux da VPS, numa janela.</h1>
-    <p class="lede">O TmuxLive é um app de desktop que conecta em uma ou várias VPS por HTTPS, sem SSH, e abre cada
-      sessão tmux numa aba. Se a conexão cair, a sessão continua rodando no servidor e a aba reconecta sozinha.</p>
+  <section id="home">
+    <h1 data-i18n="h1">Your VPS tmux sessions, in one window.</h1>
+    <p class="lede" data-i18n="lede">TmuxLive is a desktop app that connects to one or more VPSes over HTTPS, without SSH, and opens each
+      tmux session in a tab. If the connection drops, the session keeps running on the server and the tab reconnects on its own.</p>
 
-    <div class="mock" role="img" aria-label="A janela do TmuxLive: trilho de servidores à esquerda, uma aba aberta com aviso de conexão sem HTTPS e o terminal da sessão.">
+    <div class="mock" role="img" aria-label="The TmuxLive window: the server rail on the left, an open tab with a no-HTTPS warning, and the session's terminal." data-i18n-aria="mock-aria">
       <div class="m-rail">
-        <div class="m-row"><span class="ln secure"></span>prod <span class="tag">padrão</span></div>
+        <div class="m-row"><span class="ln secure"></span>prod <span class="tag" data-i18n="mk-default">default</span></div>
         <div class="m-row s">backup</div>
-        <div class="m-row s">deploy <span class="tag">aberta</span></div>
+        <div class="m-row s">deploy <span class="tag" data-i18n="mk-open">open</span></div>
         <div class="m-row"><span class="ln exposed"></span>lab</div>
-        <div class="m-row s sel">build <span class="tag">aberta</span></div>
-        <div class="m-row"><span class="ln down"></span><span class="muted">fora-do-ar</span></div>
-        <div class="m-err">Fora do ar · nova tentativa em 8 s<br>Endereço não encontrado. Confira a URL do servidor.</div>
+        <div class="m-row s sel">build <span class="tag" data-i18n="mk-open2">open</span></div>
+        <div class="m-row"><span class="ln down"></span><span class="muted">offline-box</span></div>
+        <div class="m-err" data-i18n="mk-err">Down · retrying in 8 s<br>Address not found. Check the server URL.</div>
       </div>
       <div class="m-main">
-        <div class="m-tabs"><span class="tab"><span class="ln secure"></span>prod · deploy</span><span class="tab on"><span class="ln exposed"></span>lab · build</span><span class="warn">Sem HTTPS: o token trafega aberto</span></div>
+        <div class="m-tabs"><span class="tab"><span class="ln secure"></span>prod · deploy</span><span class="tab on"><span class="ln exposed"></span>lab · build</span><span class="warn" data-i18n="mk-warn">No HTTPS: the token travels unencrypted</span></div>
 <div class="m-term"><span class="p">build$</span> cargo build --release
 <span class="d">   Compiling tmuxlive v@VERSION@</span>
 <span class="d">    Finished `release` profile [optimized]</span>
 <span class="p">build$</span> ▍</div>
       </div>
-      <div class="m-bar"><span class="ln exposed"></span><span style="color:var(--text)">lab · build</span><span class="w">Sem HTTPS</span><span style="margin-left:auto">Português ▾</span></div>
+      <div class="m-bar"><span class="ln exposed"></span><span style="color:var(--text)">lab · build</span><span class="w" data-i18n="mk-nohttps">No HTTPS</span><span style="margin-left:auto" data-i18n="mk-lang">English ▾</span></div>
     </div>
-    <p class="caption">A mesma janela em uso: o traço ao lado de cada nome mostra o estado da conexão.</p>
+    <p class="caption" data-i18n="caption">The same window in use: the line next to each name shows the connection state.</p>
 
     <div class="cta">
-      <a class="btn primary" href="#instalar">Instalar</a>
-      <a class="btn" href="#primeiros-passos">Primeiros passos</a>
-      <a class="btn" href="https://github.com/TmuxLive/tmuxlive">Código no GitHub</a>
+      <a class="btn primary" href="#install" data-i18n="cta-install">Install</a>
+      <a class="btn" href="#first-steps" data-i18n="cta-first">First steps</a>
+      <a class="btn" href="https://github.com/TmuxLive/tmuxlive" data-i18n="cta-code">Code on GitHub</a>
     </div>
 
     <div class="grid2">
-      <div class="card"><h2>Vários servidores</h2><p class="muted">Todas as VPS no mesmo trilho, com o estado de cada uma. A busca rápida acha qualquer sessão em qualquer servidor.</p></div>
-      <div class="card"><h2>Nada se perde numa queda</h2><p class="muted">A aba guarda o último quadro, mostra a contagem da reconexão e volta sozinha. Fechar a aba não encerra a sessão.</p></div>
-      <div class="card"><h2>Seguro por padrão</h2><p class="muted">O servidor só escuta em localhost; o acesso é por túnel HTTPS. Salvar uma conexão sem HTTPS pede confirmação explícita.</p></div>
-      <div class="card"><h2>Português e inglês</h2><p class="muted">Segue o idioma do sistema, ou o que você escolher na barra de status. Atualiza sozinho, com pacotes assinados.</p></div>
+      <div class="card"><h2 data-i18n="c1-h">Several servers</h2><p class="muted" data-i18n="c1-p">Every VPS in the same rail, each with its state. The quick switcher finds any session on any server.</p></div>
+      <div class="card"><h2 data-i18n="c2-h">Nothing is lost when the link drops</h2><p class="muted" data-i18n="c2-p">The tab keeps the last frame, shows the reconnect countdown and comes back on its own. Closing the tab does not end the session.</p></div>
+      <div class="card"><h2 data-i18n="c3-h">Secure by default</h2><p class="muted" data-i18n="c3-p">The server only listens on localhost; access goes through an HTTPS tunnel. Saving a connection without HTTPS asks for explicit confirmation.</p></div>
+      <div class="card"><h2 data-i18n="c4-h">English and Portuguese</h2><p class="muted" data-i18n="c4-p">The app follows the system language, or the one you pick in the status bar, and so does this page. It updates itself, with signed packages.</p></div>
     </div>
   </section>
 
-  <section id="instalar">
-    <h2>Instalar</h2>
-    <p class="muted">Versão atual: <strong style="color:var(--text)">@VERSION@</strong>. Dois programas: o app <code>tmuxlive</code> na sua máquina
-      (Linux, macOS, Windows) e o <code>tmuxlive-server</code> na VPS (Linux). Todos os canais abaixo recebem atualizações automaticamente.</p>
+  <section id="install">
+    <h2 data-i18n="install-h">Install</h2>
+    <p class="muted" data-i18n="install-p">Current version: <strong style="color:var(--text)">@VERSION@</strong>. Two programs: the <code>tmuxlive</code> app on your machine
+      (Linux, macOS, Windows) and <code>tmuxlive-server</code> on the VPS (Linux). Every channel below gets updates automatically.</p>
 
     <h3 id="app">App</h3>
-    <p><strong>Qualquer Linux</strong>, sem root, com atalho no menu (glibc 2.35+):</p>
+    <p data-i18n="app-any"><strong>Any Linux</strong>, without root, with an application menu entry (glibc 2.35+):</p>
     <pre><code>curl -fsSL @URL@/install.sh | sh -s -- client</code></pre>
-    <details><summary>Debian e Ubuntu (apt)</summary><div>
+    <details><summary data-i18n="sum-apt">Debian and Ubuntu (apt)</summary><div>
     <pre><code>curl -fsSL @URL@/packages.asc | sudo gpg --dearmor -o /usr/share/keyrings/tmuxlive.gpg
 echo "deb [signed-by=/usr/share/keyrings/tmuxlive.gpg] @URL@/apt stable main" \
   | sudo tee /etc/apt/sources.list.d/tmuxlive.list
 sudo apt update &amp;&amp; sudo apt install tmuxlive</code></pre></div></details>
-    <details><summary>Fedora, RHEL e openSUSE (dnf, zypper)</summary><div>
+    <details><summary data-i18n="sum-dnf">Fedora, RHEL and openSUSE (dnf, zypper)</summary><div>
     <pre><code>sudo curl -fsSL -o /etc/yum.repos.d/tmuxlive.repo @URL@/tmuxlive.repo
 sudo dnf install tmuxlive
 # openSUSE: sudo zypper addrepo @URL@/tmuxlive.repo &amp;&amp; sudo zypper install tmuxlive</code></pre></div></details>
@@ -235,120 +240,120 @@ sudo dnf install tmuxlive
     <pre><code>flatpak remote-add --if-not-exists --user tmuxlive @URL@/tmuxlive.flatpakrepo
 flatpak install --user tmuxlive io.github.TmuxLive.tmuxlive</code></pre></div></details>
     <details><summary>macOS (Homebrew)</summary><div><pre><code>brew install tmuxlive/tap/tmuxlive</code></pre></div></details>
-    <details><summary>Windows</summary><div><p>Baixe o <code>.msi</code> da <a href="https://github.com/TmuxLive/tmuxlive/releases/latest">última release</a>.
-      O instalador é por usuário (não pede administrador) e cria o atalho <strong>TmuxLive</strong> no Menu Iniciar.</p></div></details>
+    <details><summary>Windows</summary><div><p data-i18n="win-p">Download the <code>.msi</code> from the <a href="https://github.com/TmuxLive/tmuxlive/releases/latest">latest release</a>.
+      The installer is per user (it does not ask for administrator rights) and creates the <strong>TmuxLive</strong> shortcut in the Start Menu.</p></div></details>
 
-    <h3 id="servidor">Servidor na VPS</h3>
-    <p>Instale como o <strong>mesmo usuário</strong> dono das sessões tmux. O script instala o binário, que se atualiza sozinho
-      (verificando a assinatura), e um serviço systemd do usuário:</p>
+    <h3 id="server" data-i18n="server-h">Server on the VPS</h3>
+    <p data-i18n="server-p">Install it as the <strong>same user</strong> that owns the tmux sessions. The script installs the binary, which updates itself
+      (checking the signature), and a systemd user service:</p>
     <pre><code>curl -fsSL @URL@/install.sh | sh -s -- server</code></pre>
-    <p class="muted">Também nos repositórios apt, dnf e AUR, como <code>tmuxlive-server</code> (AUR: <code>tmuxlive-server-bin</code>).</p>
+    <p class="muted" data-i18n="server-repos">Also in the apt, dnf and AUR repositories, as <code>tmuxlive-server</code> (AUR: <code>tmuxlive-server-bin</code>).</p>
   </section>
 
-  <section id="primeiros-passos">
-    <h2>Primeiros passos</h2>
-    <p class="muted">Sem servidores salvos, o app mostra estes mesmos passos e o botão <strong style="color:var(--text)">Adicionar servidor</strong>.</p>
+  <section id="first-steps">
+    <h2 data-i18n="first-h">First steps</h2>
+    <p class="muted" data-i18n="first-p">With no saved servers, the app shows these same steps and the <strong style="color:var(--text)">Add server</strong> button.</p>
     <ol class="steps">
-      <li><strong>Instale o servidor na VPS</strong>, como mostrado <a href="#servidor">acima</a>. Ele escuta só em <code>127.0.0.1:7681</code>.</li>
-      <li><strong>Exponha com HTTPS.</strong> Use um Cloudflare Tunnel, um proxy reverso ou um túnel SSH (<a href="#https">veja como</a>).
-        Não abra a porta 7681 na internet.</li>
-      <li><strong>Pegue o token de acesso</strong> na VPS:
+      <li data-i18n="step1"><strong>Install the server on the VPS</strong>, as shown <a href="#server">above</a>. It only listens on <code>127.0.0.1:7681</code>.</li>
+      <li data-i18n="step2"><strong>Expose it over HTTPS.</strong> Use a Cloudflare Tunnel, a reverse proxy or an SSH tunnel (<a href="#https">see how</a>).
+        Do not open port 7681 to the internet.</li>
+      <li><span data-i18n="step3"><strong>Get the access token</strong> on the VPS:</span>
         <pre><code>cat ~/.config/tmuxlive/token</code></pre></li>
-      <li><strong>Adicione o servidor no app:</strong> clique em <strong>+</strong> no topo do trilho, informe a URL
-        (por exemplo <code>https://tmux.seudominio.com</code>) e o token. <strong>Testar e salvar</strong> confere a conexão antes de salvar.
-        O nome é opcional: sem nome, ele vem da URL.</li>
-      <li><strong>Abra uma sessão:</strong> clique numa sessão do trilho ou do cartão <em>Abrir uma sessão</em>, ou crie uma com <strong>+</strong> ao lado do servidor.</li>
+      <li data-i18n="step4"><strong>Add the server in the app:</strong> click <strong>+</strong> at the top of the rail, enter the URL
+        (for example <code>https://tmux.yourdomain.com</code>) and the token. <strong>Test and save</strong> checks the connection before saving.
+        The name is optional: without one, it comes from the URL.</li>
+      <li data-i18n="step5"><strong>Open a session:</strong> click a session in the rail or on the <em>Open a session</em> card, or create one with the <strong>+</strong> next to the server.</li>
     </ol>
   </section>
 
-  <section id="usar">
-    <h2>Usar o app</h2>
+  <section id="use">
+    <h2 data-i18n="use-h">Using the app</h2>
 
-    <h3 id="traco">O traço de conexão</h3>
-    <p>Cada servidor no trilho, cada aba e a borda do terminal mostram o estado da conexão pelo mesmo traço, sempre com o texto ao lado ou na dica:</p>
+    <h3 id="line" data-i18n="line-h">The connection line</h3>
+    <p data-i18n="line-p">Every server in the rail, every tab and the terminal's edge show the connection state with the same line, always with the text next to it or in its tooltip:</p>
     <ul class="legend">
-      <li><span class="ln secure"></span><span><strong>Conexão segura</strong> <span class="muted">· traço contínuo: HTTPS ou localhost.</span></span></li>
-      <li><span class="ln exposed"></span><span><strong>Sem HTTPS</strong> <span class="muted">· traço aberto no meio, e borda tracejada em âmbar no terminal: o token trafega aberto na rede.</span></span></li>
-      <li><span class="ln connecting"></span><span><strong>Conectando… / Reconectando…</strong> <span class="muted">· um segmento percorre o traço.</span></span></li>
-      <li><span class="ln down"></span><span><strong>Fora do ar</strong> <span class="muted">· traço cortado, com a causa provável e a contagem da próxima tentativa.</span></span></li>
+      <li><span class="ln secure"></span><span data-i18n="lg-secure"><strong>Secure connection</strong> <span class="muted">· solid line: HTTPS or localhost.</span></span></li>
+      <li><span class="ln exposed"></span><span data-i18n="lg-exposed"><strong>No HTTPS</strong> <span class="muted">· a line open in the middle, and a dashed amber edge on the terminal: the token travels unencrypted on the network.</span></span></li>
+      <li><span class="ln connecting"></span><span data-i18n="lg-connecting"><strong>Connecting… / Reconnecting…</strong> <span class="muted">· a segment travels along the line.</span></span></li>
+      <li><span class="ln down"></span><span data-i18n="lg-down"><strong>Down</strong> <span class="muted">· a cut line, with the likely cause and the countdown to the next attempt.</span></span></li>
     </ul>
 
-    <h3 id="sessoes">Sessões, janelas, painéis e abas</h3>
+    <h3 id="sessions" data-i18n="sessions-h">Sessions, windows, panes and tabs</h3>
     <ul>
-      <li><strong>Abrir:</strong> clique numa sessão, janela ou painel no trilho; a seta só expande. Cada sessão abre numa aba, já pronta para digitar.</li>
-      <li><strong>Busca rápida:</strong> <kbd>Ctrl+Shift+P</kbd> procura sessões em todos os servidores; <kbd>↑</kbd> <kbd>↓</kbd> escolhem e <kbd>Enter</kbd> abre.</li>
-      <li><strong>Fechar a aba não encerra a sessão.</strong> O aviso "Aba fechada · … continua rodando" traz o botão <strong>Reabrir</strong>.</li>
-      <li><strong>Ações:</strong> o botão <strong>⋯</strong> (ou o botão direito) em servidores, sessões, janelas e painéis: nova sessão ou janela, renomear,
-        dividir e ampliar painéis, enviar um comando, tornar um servidor padrão. Encerrar algo pede confirmação com o nome e o servidor, e o <kbd>Enter</kbd> cancela.</li>
-      <li><strong>Servidor padrão:</strong> recebe as sessões novas do <kbd>Ctrl+Shift+T</kbd> quando não há aba aberta.</li>
+      <li data-i18n="s-open"><strong>Opening:</strong> click a session, window or pane in the rail; the arrow only expands. Each session opens in a tab, ready to type.</li>
+      <li data-i18n="s-switcher"><strong>Quick switcher:</strong> <kbd>Ctrl+Shift+P</kbd> searches sessions on every server; <kbd>↑</kbd> <kbd>↓</kbd> pick and <kbd>Enter</kbd> opens.</li>
+      <li data-i18n="s-close"><strong>Closing the tab does not end the session.</strong> The "Tab closed · … keeps running" notice has a <strong>Reopen</strong> button.</li>
+      <li data-i18n="s-actions"><strong>Actions:</strong> the <strong>⋯</strong> button (or a right click) on servers, sessions, windows and panes: new session or window, rename,
+        split and zoom panes, send a command, make a server the default. Killing something asks for confirmation with its name and server, and <kbd>Enter</kbd> cancels.</li>
+      <li data-i18n="s-default"><strong>Default server:</strong> gets the new sessions from <kbd>Ctrl+Shift+T</kbd> when no tab is open.</li>
     </ul>
 
-    <h3 id="queda">Quando a conexão cai</h3>
-    <p>A aba fica no lugar com o último quadro esmaecido, e uma faixa avisa: <em>"Conexão perdida. A sessão continua rodando no servidor."</em>
-      O app tenta de novo depois de 1, 2, 4 e 8 segundos, e então a cada 15 s. Você pode usar <strong>Reconectar agora</strong> a qualquer momento.
-      Na volta, o aviso confirma: <em>"reconectada; nada foi perdido"</em>. Enquanto a conexão está caída, o que você digita não chega ao servidor.</p>
-    <p>Um servidor fora do ar continua no trilho com a última árvore conhecida. A causa aparece em linguagem simples (por exemplo, <em>"Endereço não encontrado. Confira a URL do servidor."</em>);
-      clique nela para ver a mensagem técnica.</p>
+    <h3 id="drops" data-i18n="drops-h">When the connection drops</h3>
+    <p data-i18n="drops-p1">The tab stays in place with the last frame dimmed, and a banner says: <em>"Connection lost. The session is still running on the server."</em>
+      The app retries after 1, 2, 4 and 8 seconds, and then every 15 s. You can use <strong>Reconnect now</strong> at any time.
+      When it is back, a notice confirms: <em>"reconnected; nothing was lost"</em>. While the connection is down, what you type does not reach the server.</p>
+    <p data-i18n="drops-p2">A server that is down stays in the rail with its last known tree. The cause shows in plain language (for example, <em>"Address not found. Check the server URL."</em>);
+      click it to see the technical message.</p>
 
     <h3 id="terminal">Terminal</h3>
     <ul>
-      <li>Arraste para selecionar; duplo clique seleciona uma palavra. <kbd>Ctrl+Shift+C</kbd> copia e <kbd>Ctrl+Shift+V</kbd> cola (também <kbd>Shift+Insert</kbd>).</li>
-      <li><kbd>Ctrl+V</kbd> vai para o programa no terminal, como em qualquer terminal.</li>
-      <li>A roda do mouse rola o histórico do painel. Com <code>set -g mouse on</code> no tmux, cliques e a roda vão para o tmux e os programas.</li>
-      <li>Para trocar de painel, clique nele no trilho ou use o prefixo do tmux.</li>
-      <li>Fonte com <kbd>Ctrl+Shift+=</kbd> / <kbd>−</kbd> / <kbd>0</kbd> ou pelos botões <strong>A−</strong> <strong>A+</strong> da barra de status. Símbolos, CJK e ícones de Nerd Fonts usam as fontes do sistema.</li>
+      <li data-i18n="t1">Drag to select; double-click selects a word. <kbd>Ctrl+Shift+C</kbd> copies and <kbd>Ctrl+Shift+V</kbd> pastes (also <kbd>Shift+Insert</kbd>).</li>
+      <li data-i18n="t2"><kbd>Ctrl+V</kbd> goes to the program in the terminal, as in any terminal.</li>
+      <li data-i18n="t3">The mouse wheel scrolls the pane's history. With <code>set -g mouse on</code> in tmux, clicks and the wheel go to tmux and the programs.</li>
+      <li data-i18n="t4">To switch panes, click one in the rail or use the tmux prefix.</li>
+      <li data-i18n="t5">Font size with <kbd>Ctrl+Shift+=</kbd> / <kbd>−</kbd> / <kbd>0</kbd> or the <strong>A−</strong> <strong>A+</strong> buttons in the status bar. Symbols, CJK and Nerd Fonts icons use the system fonts.</li>
     </ul>
   </section>
 
-  <section id="atalhos">
-    <h2>Atalhos</h2>
-    <p class="muted">No macOS, use <kbd>Cmd</kbd> no lugar de <kbd>Ctrl</kbd> nos atalhos com Shift. <kbd>F1</kbd> mostra esta lista no app.</p>
+  <section id="shortcuts">
+    <h2 data-i18n="sc-h">Shortcuts</h2>
+    <p class="muted" data-i18n="sc-p">On macOS, use <kbd>Cmd</kbd> instead of <kbd>Ctrl</kbd> in the Shift shortcuts. <kbd>F1</kbd> shows this list in the app.</p>
     <table>
-      <thead><tr><th>Atalho</th><th>Ação</th></tr></thead>
+      <thead><tr><th data-i18n="sc-key">Shortcut</th><th data-i18n="sc-action">Action</th></tr></thead>
       <tbody>
-        <tr><th colspan="2">Sessões e abas</th></tr>
-        <tr><td><kbd>Ctrl+Shift+P</kbd></td><td>Ir para qualquer sessão</td></tr>
-        <tr><td><kbd>Ctrl+Shift+T</kbd></td><td>Nova sessão no servidor atual</td></tr>
-        <tr><td><kbd>Ctrl+Shift+R</kbd></td><td>Renomear a sessão da aba</td></tr>
-        <tr><td><kbd>Ctrl+Shift+W</kbd></td><td>Fechar a aba (a sessão continua)</td></tr>
-        <tr><td><kbd>Ctrl+PgUp</kbd> / <kbd>Ctrl+PgDn</kbd></td><td>Aba anterior / próxima</td></tr>
-        <tr><td><kbd>Ctrl+Shift+E</kbd></td><td>Ir para a lista de servidores (Tab percorre, Enter abre)</td></tr>
-        <tr><th colspan="2">Painéis e janelas</th></tr>
-        <tr><td><kbd>Ctrl+Shift+D</kbd> / <kbd>Ctrl+Shift+S</kbd></td><td>Dividir o painel: lado a lado / em cima e embaixo</td></tr>
-        <tr><td><kbd>Ctrl+Shift+N</kbd></td><td>Nova janela na sessão da aba</td></tr>
-        <tr><td><kbd>Ctrl+Shift+Z</kbd></td><td>Ampliar ou restaurar o painel</td></tr>
-        <tr><td><kbd>Ctrl+Shift+K</kbd></td><td>Enviar um comando ao painel</td></tr>
-        <tr><th colspan="2">Texto e ajuda</th></tr>
-        <tr><td><kbd>Ctrl+Shift+C</kbd> / <kbd>Ctrl+Shift+V</kbd></td><td>Copiar a seleção / colar</td></tr>
-        <tr><td><kbd>Ctrl+Shift+=</kbd> / <kbd>−</kbd> / <kbd>0</kbd></td><td>Fonte maior, menor, padrão</td></tr>
-        <tr><td><kbd>F1</kbd></td><td>Abrir e fechar a ajuda</td></tr>
+        <tr><th colspan="2" data-i18n="sc-g1">Sessions and tabs</th></tr>
+        <tr><td><kbd>Ctrl+Shift+P</kbd></td><td data-i18n="sc-p1">Go to any session</td></tr>
+        <tr><td><kbd>Ctrl+Shift+T</kbd></td><td data-i18n="sc-t">New session on the current server</td></tr>
+        <tr><td><kbd>Ctrl+Shift+R</kbd></td><td data-i18n="sc-r">Rename the tab's session</td></tr>
+        <tr><td><kbd>Ctrl+Shift+W</kbd></td><td data-i18n="sc-w">Close the tab (the session keeps running)</td></tr>
+        <tr><td><kbd>Ctrl+PgUp</kbd> / <kbd>Ctrl+PgDn</kbd></td><td data-i18n="sc-pg">Previous / next tab</td></tr>
+        <tr><td><kbd>Ctrl+Shift+E</kbd></td><td data-i18n="sc-e">Go to the server list (Tab moves, Enter opens)</td></tr>
+        <tr><th colspan="2" data-i18n="sc-g2">Panes and windows</th></tr>
+        <tr><td><kbd>Ctrl+Shift+D</kbd> / <kbd>Ctrl+Shift+S</kbd></td><td data-i18n="sc-ds">Split the pane: side by side / top and bottom</td></tr>
+        <tr><td><kbd>Ctrl+Shift+N</kbd></td><td data-i18n="sc-n">New window in the tab's session</td></tr>
+        <tr><td><kbd>Ctrl+Shift+Z</kbd></td><td data-i18n="sc-z">Zoom or restore the pane</td></tr>
+        <tr><td><kbd>Ctrl+Shift+K</kbd></td><td data-i18n="sc-k">Send a command to the pane</td></tr>
+        <tr><th colspan="2" data-i18n="sc-g3">Text and help</th></tr>
+        <tr><td><kbd>Ctrl+Shift+C</kbd> / <kbd>Ctrl+Shift+V</kbd></td><td data-i18n="sc-cv">Copy the selection / paste</td></tr>
+        <tr><td><kbd>Ctrl+Shift+=</kbd> / <kbd>−</kbd> / <kbd>0</kbd></td><td data-i18n="sc-font">Larger, smaller, default font</td></tr>
+        <tr><td><kbd>F1</kbd></td><td data-i18n="sc-f1">Open and close the help</td></tr>
       </tbody>
     </table>
   </section>
 
   <section id="https">
-    <h2>HTTPS e túneis</h2>
-    <p class="note">Quem tem o token tem um shell na VPS. O servidor escuta só em <code>127.0.0.1</code>; para acessar de fora, use uma destas opções.</p>
+    <h2 data-i18n="https-h">HTTPS and tunnels</h2>
+    <p class="note" data-i18n="https-note">Whoever has the token has a shell on the VPS. The server only listens on <code>127.0.0.1</code>; to reach it from outside, use one of these options.</p>
     <div class="grid2">
-      <div class="card"><h3>Cloudflare Tunnel</h3><p class="muted">HTTPS sem abrir portas. Requer um domínio na Cloudflare.</p></div>
-      <div class="card"><h3>Proxy reverso</h3><p class="muted">nginx ou Caddy com certificado, apontando para <code>127.0.0.1:7681</code> (exemplo em <code>deploy/nginx.conf</code>).</p></div>
-      <div class="card"><h3>Túnel SSH</h3><p class="muted">O mais simples; nada fica exposto. Use <code>http://127.0.0.1:7681</code> no app.</p></div>
+      <div class="card"><h3>Cloudflare Tunnel</h3><p class="muted" data-i18n="o-cf">HTTPS without opening ports. Requires a domain on Cloudflare.</p></div>
+      <div class="card"><h3 data-i18n="o-proxy-h">Reverse proxy</h3><p class="muted" data-i18n="o-proxy">nginx or Caddy with a certificate, pointing to <code>127.0.0.1:7681</code> (example in <code>deploy/nginx.conf</code>).</p></div>
+      <div class="card"><h3 data-i18n="o-ssh-h">SSH tunnel</h3><p class="muted" data-i18n="o-ssh">The simplest; nothing is exposed. Use <code>http://127.0.0.1:7681</code> in the app.</p></div>
     </div>
     <h3>Cloudflare Tunnel</h3>
-    <p>No painel Zero Trust → Networks → Tunnels → <em>Create a tunnel</em> (tipo Cloudflared), instale o conector com o comando mostrado
-      e, em <em>Public Hostname</em>, aponte <code>tmux.seudominio.com</code> para <code>HTTP</code> → <code>127.0.0.1:7681</code>.
-      No app, use <code>https://tmux.seudominio.com</code>. O servidor mantém o terminal vivo com um ping a cada 30 s, abaixo do limite de inatividade da Cloudflare.</p>
-    <p><strong>Cloudflare Access (opcional, recomendado):</strong> crie um <em>Service Token</em> e uma aplicação <em>Self-hosted</em> com uma policy
-      <strong>Service Auth</strong>. No diálogo do servidor, abra <strong>Cloudflare Access</strong> e preencha o Client ID e o Client Secret.</p>
-    <h3>Túnel SSH</h3>
-    <pre><code>ssh -N -L 7681:127.0.0.1:7681 usuario@vps</code></pre>
-    <p class="muted">Endereços de loopback (<code>localhost</code>, <code>127.0.0.0/8</code>, <code>::1</code>) contam como conexão segura.
-      Qualquer outro <code>http://</code> aparece como <span style="color:var(--exposed)">Sem HTTPS</span> e só é salvo depois de você confirmar que entende o risco.</p>
+    <p data-i18n="cf-p">In the Zero Trust dashboard → Networks → Tunnels → <em>Create a tunnel</em> (Cloudflared type), install the connector with the command shown
+      and, under <em>Public Hostname</em>, point <code>tmux.yourdomain.com</code> to <code>HTTP</code> → <code>127.0.0.1:7681</code>.
+      In the app, use <code>https://tmux.yourdomain.com</code>. The server keeps the terminal alive with a ping every 30 s, below Cloudflare's idle limit.</p>
+    <p data-i18n="cfa-p"><strong>Cloudflare Access (optional, recommended):</strong> create a <em>Service Token</em> and a <em>Self-hosted</em> application with a
+      <strong>Service Auth</strong> policy. In the server dialog, open <strong>Cloudflare Access</strong> and fill in the Client ID and the Client Secret.</p>
+    <h3 data-i18n="o-ssh-h2">SSH tunnel</h3>
+    <pre><code>ssh -N -L 7681:127.0.0.1:7681 user@vps</code></pre>
+    <p class="muted" data-i18n="loopback">Loopback addresses (<code>localhost</code>, <code>127.0.0.0/8</code>, <code>::1</code>) count as a secure connection.
+      Any other <code>http://</code> shows as <span style="color:var(--exposed)">No HTTPS</span> and is only saved after you confirm you understand the risk.</p>
   </section>
 
   <section id="config">
-    <h2>Configuração</h2>
-    <p>Servidores, idioma e tamanho da fonte ficam em <code>client.toml</code>, com permissão 600 e uma cópia da versão anterior em <code>client.toml.bak</code>:</p>
+    <h2 data-i18n="config-h">Configuration</h2>
+    <p data-i18n="config-p">Servers, language and font size are kept in <code>client.toml</code>, with mode 600 and a copy of the previous version in <code>client.toml.bak</code>:</p>
     <table>
       <tbody>
         <tr><td>Linux</td><td><code>~/.config/tmuxlive/client.toml</code></td></tr>
@@ -356,73 +361,267 @@ flatpak install --user tmuxlive io.github.TmuxLive.tmuxlive</code></pre></div></
         <tr><td>Windows</td><td><code>%APPDATA%\tmuxlive\client.toml</code></td></tr>
       </tbody>
     </table>
-    <p class="muted">Se o arquivo não puder ser lido, o app não grava nada até ele ser corrigido, para não perder os servidores salvos.</p>
-    <h3>Servidor</h3>
+    <p class="muted" data-i18n="config-bad">If the file cannot be read, the app writes nothing until it is fixed, so the saved servers are not lost.</p>
+    <h3 data-i18n="srv-h">Server</h3>
     <table>
-      <thead><tr><th>Opção</th><th>Variável</th><th>Padrão</th></tr></thead>
+      <thead><tr><th data-i18n="srv-opt">Option</th><th data-i18n="srv-var">Variable</th><th data-i18n="srv-def">Default</th></tr></thead>
       <tbody>
         <tr><td><code>--bind</code></td><td><code>TMUXLIVE_BIND</code></td><td><code>127.0.0.1:7681</code></td></tr>
-        <tr><td><code>--token-file</code></td><td><code>TMUXLIVE_TOKEN_FILE</code></td><td><code>~/.config/tmuxlive/token</code> pelo serviço</td></tr>
-        <tr><td><code>--socket</code></td><td><code>TMUXLIVE_SOCKET</code></td><td>socket padrão do tmux</td></tr>
-        <tr><td><code>--no-exit-guard</code></td><td><code>TMUXLIVE_NO_EXIT_GUARD</code></td><td>proteção ligada</td></tr>
-        <tr><td><code>--no-auto-update</code></td><td><code>TMUXLIVE_NO_AUTO_UPDATE</code></td><td>auto-update ligado</td></tr>
+        <tr><td><code>--token-file</code></td><td><code>TMUXLIVE_TOKEN_FILE</code></td><td data-i18n="srv-tok"><code>~/.config/tmuxlive/token</code> in the service</td></tr>
+        <tr><td><code>--socket</code></td><td><code>TMUXLIVE_SOCKET</code></td><td data-i18n="srv-sock">tmux's default socket</td></tr>
+        <tr><td><code>--no-exit-guard</code></td><td><code>TMUXLIVE_NO_EXIT_GUARD</code></td><td data-i18n="srv-guard">guard on</td></tr>
+        <tr><td><code>--no-auto-update</code></td><td><code>TMUXLIVE_NO_AUTO_UPDATE</code></td><td data-i18n="srv-upd">auto-update on</td></tr>
       </tbody>
     </table>
-    <p><strong>Proteção contra <code>exit</code>:</strong> por padrão, <code>exit</code> ou <kbd>Ctrl+D</kbd> no último shell de uma sessão reinicia o shell em vez de destruir a sessão.
-      Para encerrar de propósito, use <strong>Encerrar sessão…</strong> no app.</p>
-    <h3>Cores da barra do tmux</h3>
-    <p class="muted">Para a barra do tmux combinar com o app, no <code>~/.tmux.conf</code> da VPS:</p>
+    <p data-i18n="guard-p"><strong><code>exit</code> guard:</strong> by default, <code>exit</code> or <kbd>Ctrl+D</kbd> in a session's last shell restarts the shell instead of destroying the session.
+      To end it on purpose, use <strong>Kill session…</strong> in the app.</p>
+    <h3 data-i18n="colors-h">tmux status bar colors</h3>
+    <p class="muted" data-i18n="colors-p">To make the tmux bar match the app, in the VPS's <code>~/.tmux.conf</code>:</p>
     <pre><code>set -g status-style "bg=#14181f,fg=#9aa4b0"
 set -g window-status-current-style "fg=#dfe4ea,bold"
 set -g pane-active-border-style "fg=#55667c"
 set -g pane-border-style "fg=#363f4c"</code></pre>
   </section>
 
-  <section id="problemas">
-    <h2>Problemas comuns</h2>
-    <p class="muted">O app mostra estas mensagens no trilho e no diálogo do servidor. Clique na causa para ver a mensagem técnica.</p>
+  <section id="troubleshooting">
+    <h2 data-i18n="tr-h">Troubleshooting</h2>
+    <p class="muted" data-i18n="tr-p">The app shows these messages in the rail and in the server dialog. Click the cause to see the technical message.</p>
     <table>
-      <thead><tr><th>Mensagem</th><th>O que fazer</th></tr></thead>
+      <thead><tr><th data-i18n="tr-msg">Message</th><th data-i18n="tr-do">What to do</th></tr></thead>
       <tbody>
-        <tr><td>O servidor não respondeu</td><td>Veja se o <code>tmuxlive-server</code> e o túnel (ou o proxy) estão rodando na VPS: <code>systemctl --user status tmuxlive-server</code>.</td></tr>
-        <tr><td>Endereço não encontrado</td><td>Confira a URL do servidor (o nome do domínio ou do túnel).</td></tr>
-        <tr><td>A conexão segura falhou</td><td>Confira o certificado do proxy ou do túnel.</td></tr>
-        <tr><td>Token recusado</td><td>Copie de novo: <code>cat ~/.config/tmuxlive/token</code>, e edite o servidor.</td></tr>
-        <tr><td>Protegido pelo Cloudflare Access</td><td>Edite o servidor e preencha o service token (Client ID e Client Secret).</td></tr>
-        <tr><td>502 Bad Gateway</td><td>O túnel funciona, mas o servidor não está rodando na porta configurada.</td></tr>
-        <tr><td>tmuxlive-server antigo</td><td>Atualize o servidor; ele também se atualiza sozinho a cada 6 h.</td></tr>
+        <tr><td data-i18n="tr1-m">The server did not respond</td><td data-i18n="tr1-d">Check that <code>tmuxlive-server</code> and the tunnel (or proxy) are running on the VPS: <code>systemctl --user status tmuxlive-server</code>.</td></tr>
+        <tr><td data-i18n="tr2-m">Address not found</td><td data-i18n="tr2-d">Check the server URL (the domain or tunnel name).</td></tr>
+        <tr><td data-i18n="tr3-m">The secure connection failed</td><td data-i18n="tr3-d">Check the proxy or tunnel certificate.</td></tr>
+        <tr><td data-i18n="tr4-m">Token refused</td><td data-i18n="tr4-d">Copy it again with <code>cat ~/.config/tmuxlive/token</code>, and edit the server.</td></tr>
+        <tr><td data-i18n="tr5-m">Protected by Cloudflare Access</td><td data-i18n="tr5-d">Edit the server and fill in the service token (Client ID and Client Secret).</td></tr>
+        <tr><td>502 Bad Gateway</td><td data-i18n="tr6-d">The tunnel works, but the server is not running on the configured port.</td></tr>
+        <tr><td data-i18n="tr7-m">Old tmuxlive-server</td><td data-i18n="tr7-d">Update the server; it also updates itself every 6 h.</td></tr>
       </tbody>
     </table>
   </section>
 
-  <section id="verificacao">
-    <h2>Verificação</h2>
-    <p>Os repositórios são assinados com a chave GPG <a href="packages.asc">packages.asc</a>. Cada release traz <code>SHA256SUMS</code>
-      assinado com Ed25519, e o auto-update recusa qualquer pacote sem assinatura válida.</p>
+  <section id="verification">
+    <h2 data-i18n="ver-h">Verification</h2>
+    <p data-i18n="ver-p">The repositories are signed with the GPG key <a href="packages.asc">packages.asc</a>. Every release includes a <code>SHA256SUMS</code>
+      signed with Ed25519, and auto-update refuses any package without a valid signature.</p>
   </section>
   </main>
 </div>
 
 <footer class="status">
-  <span class="ln secure"></span><span style="color:var(--text)">TmuxLive @VERSION@</span><span class="opt">Conexão segura</span>
+  <span class="ln secure"></span><span style="color:var(--text)">TmuxLive @VERSION@</span><span class="opt" data-i18n="st-secure">Secure connection</span>
   <span class="sp"></span>
-  <a href="https://github.com/TmuxLive/tmuxlive/releases">Releases</a>
-  <a href="https://github.com/TmuxLive/tmuxlive">Código</a>
+  <select id="lang" aria-label="Interface language" data-i18n-aria="lang-aria">
+    <option value="auto" data-i18n="lang-auto">Automatic (browser)</option>
+    <option value="en">English</option>
+    <option value="pt-BR">Português</option>
+  </select>
+  <a class="opt" href="https://github.com/TmuxLive/tmuxlive/releases">Releases</a>
+  <a href="https://github.com/TmuxLive/tmuxlive" data-i18n="st-code">Code</a>
 </footer>
 
+<script type="application/json" id="i18n-pt-BR">
+{
+ "page-title": "TmuxLive: sessões tmux da sua VPS numa janela",
+ "page-desc": "App de desktop para abrir, organizar e recuperar sessões tmux de várias VPS, por HTTPS, sem SSH. Instalação e guia de uso.",
+ "copy": "Copiar",
+ "copied": "Copiado",
+ "copy-fail": "Selecione e copie",
+ "brand-aria": "TmuxLive, início",
+ "nav-aria": "Seções",
+ "lang-aria": "Idioma da interface",
+ "mock-aria": "A janela do TmuxLive: trilho de servidores à esquerda, uma aba aberta com aviso de conexão sem HTTPS e o terminal da sessão.",
+ "nav-docs": "Documentação",
+ "nav-home": "Início",
+ "nav-install": "Instalar",
+ "nav-server": "Servidor na VPS",
+ "nav-first": "Primeiros passos",
+ "nav-use": "Usar o app",
+ "nav-line": "O traço de conexão",
+ "nav-sessions": "Sessões e abas",
+ "nav-drops": "Quedas",
+ "nav-shortcuts": "Atalhos",
+ "nav-https": "HTTPS e túneis",
+ "nav-config": "Configuração",
+ "nav-trouble": "Problemas comuns",
+ "nav-verify": "Verificação",
+ "tab": "tmuxlive · documentação",
+ "h1": "Suas sessões tmux da VPS, numa janela.",
+ "lede": "O TmuxLive é um app de desktop que conecta em uma ou várias VPS por HTTPS, sem SSH, e abre cada\n      sessão tmux numa aba. Se a conexão cair, a sessão continua rodando no servidor e a aba reconecta sozinha.",
+ "mk-default": "padrão",
+ "mk-open": "aberta",
+ "mk-open2": "aberta",
+ "mk-err": "Fora do ar · nova tentativa em 8 s<br>Endereço não encontrado. Confira a URL do servidor.",
+ "mk-warn": "Sem HTTPS: o token trafega aberto",
+ "mk-nohttps": "Sem HTTPS",
+ "mk-lang": "Português ▾",
+ "caption": "A mesma janela em uso: o traço ao lado de cada nome mostra o estado da conexão.",
+ "cta-install": "Instalar",
+ "cta-first": "Primeiros passos",
+ "cta-code": "Código no GitHub",
+ "c1-h": "Vários servidores",
+ "c1-p": "Todas as VPS no mesmo trilho, com o estado de cada uma. A busca rápida acha qualquer sessão em qualquer servidor.",
+ "c2-h": "Nada se perde numa queda",
+ "c2-p": "A aba guarda o último quadro, mostra a contagem da reconexão e volta sozinha. Fechar a aba não encerra a sessão.",
+ "c3-h": "Seguro por padrão",
+ "c3-p": "O servidor só escuta em localhost; o acesso é por túnel HTTPS. Salvar uma conexão sem HTTPS pede confirmação explícita.",
+ "c4-h": "Português e inglês",
+ "c4-p": "O app segue o idioma do sistema, ou o que você escolher na barra de status, e esta página também. Atualiza sozinho, com pacotes assinados.",
+ "install-h": "Instalar",
+ "install-p": "Versão atual: <strong style=\"color:var(--text)\">@VERSION@<\/strong>. Dois programas: o app <code>tmuxlive<\/code> na sua máquina\n      (Linux, macOS, Windows) e o <code>tmuxlive-server<\/code> na VPS (Linux). Todos os canais abaixo recebem atualizações automaticamente.",
+ "app-any": "<strong>Qualquer Linux<\/strong>, sem root, com atalho no menu (glibc 2.35+):",
+ "sum-apt": "Debian e Ubuntu (apt)",
+ "sum-dnf": "Fedora, RHEL e openSUSE (dnf, zypper)",
+ "win-p": "Baixe o <code>.msi<\/code> da <a href=\"https://github.com/TmuxLive/tmuxlive/releases/latest\">última release<\/a>.\n      O instalador é por usuário (não pede administrador) e cria o atalho <strong>TmuxLive<\/strong> no Menu Iniciar.",
+ "server-h": "Servidor na VPS",
+ "server-p": "Instale como o <strong>mesmo usuário<\/strong> dono das sessões tmux. O script instala o binário, que se atualiza sozinho\n      (verificando a assinatura), e um serviço systemd do usuário:",
+ "server-repos": "Também nos repositórios apt, dnf e AUR, como <code>tmuxlive-server<\/code> (AUR: <code>tmuxlive-server-bin<\/code>).",
+ "first-h": "Primeiros passos",
+ "first-p": "Sem servidores salvos, o app mostra estes mesmos passos e o botão <strong style=\"color:var(--text)\">Adicionar servidor<\/strong>.",
+ "step1": "<strong>Instale o servidor na VPS<\/strong>, como mostrado <a href=\"#server\">acima<\/a>. Ele escuta só em <code>127.0.0.1:7681<\/code>.",
+ "step2": "<strong>Exponha com HTTPS.<\/strong> Use um Cloudflare Tunnel, um proxy reverso ou um túnel SSH (<a href=\"#https\">veja como<\/a>).\n        Não abra a porta 7681 na internet.",
+ "step3": "<strong>Pegue o token de acesso<\/strong> na VPS:",
+ "step4": "<strong>Adicione o servidor no app:<\/strong> clique em <strong>+<\/strong> no topo do trilho, informe a URL\n        (por exemplo <code>https://tmux.seudominio.com<\/code>) e o token. <strong>Testar e salvar<\/strong> confere a conexão antes de salvar.\n        O nome é opcional: sem nome, ele vem da URL.",
+ "step5": "<strong>Abra uma sessão:<\/strong> clique numa sessão do trilho ou do cartão <em>Abrir uma sessão<\/em>, ou crie uma com <strong>+<\/strong> ao lado do servidor.",
+ "use-h": "Usar o app",
+ "line-h": "O traço de conexão",
+ "line-p": "Cada servidor no trilho, cada aba e a borda do terminal mostram o estado da conexão pelo mesmo traço, sempre com o texto ao lado ou na dica:",
+ "lg-secure": "<strong>Conexão segura<\/strong> <span class=\"muted\">· traço contínuo: HTTPS ou localhost.<\/span>",
+ "lg-exposed": "<strong>Sem HTTPS<\/strong> <span class=\"muted\">· traço aberto no meio, e borda tracejada em âmbar no terminal: o token trafega aberto na rede.<\/span>",
+ "lg-connecting": "<strong>Conectando… / Reconectando…<\/strong> <span class=\"muted\">· um segmento percorre o traço.<\/span>",
+ "lg-down": "<strong>Fora do ar<\/strong> <span class=\"muted\">· traço cortado, com a causa provável e a contagem da próxima tentativa.<\/span>",
+ "sessions-h": "Sessões, janelas, painéis e abas",
+ "s-open": "<strong>Abrir:<\/strong> clique numa sessão, janela ou painel no trilho; a seta só expande. Cada sessão abre numa aba, já pronta para digitar.",
+ "s-switcher": "<strong>Busca rápida:<\/strong> <kbd>Ctrl+Shift+P<\/kbd> procura sessões em todos os servidores; <kbd>↑<\/kbd> <kbd>↓<\/kbd> escolhem e <kbd>Enter<\/kbd> abre.",
+ "s-close": "<strong>Fechar a aba não encerra a sessão.<\/strong> O aviso \"Aba fechada · … continua rodando\" traz o botão <strong>Reabrir<\/strong>.",
+ "s-actions": "<strong>Ações:<\/strong> o botão <strong>⋯<\/strong> (ou o botão direito) em servidores, sessões, janelas e painéis: nova sessão ou janela, renomear,\n        dividir e ampliar painéis, enviar um comando, tornar um servidor padrão. Encerrar algo pede confirmação com o nome e o servidor, e o <kbd>Enter<\/kbd> cancela.",
+ "s-default": "<strong>Servidor padrão:<\/strong> recebe as sessões novas do <kbd>Ctrl+Shift+T<\/kbd> quando não há aba aberta.",
+ "drops-h": "Quando a conexão cai",
+ "drops-p1": "A aba fica no lugar com o último quadro esmaecido, e uma faixa avisa: <em>\"Conexão perdida. A sessão continua rodando no servidor.\"<\/em>\n      O app tenta de novo depois de 1, 2, 4 e 8 segundos, e então a cada 15 s. Você pode usar <strong>Reconectar agora<\/strong> a qualquer momento.\n      Na volta, o aviso confirma: <em>\"reconectada; nada foi perdido\"<\/em>. Enquanto a conexão está caída, o que você digita não chega ao servidor.",
+ "drops-p2": "Um servidor fora do ar continua no trilho com a última árvore conhecida. A causa aparece em linguagem simples (por exemplo, <em>\"Endereço não encontrado. Confira a URL do servidor.\"<\/em>);\n      clique nela para ver a mensagem técnica.",
+ "t1": "Arraste para selecionar; duplo clique seleciona uma palavra. <kbd>Ctrl+Shift+C<\/kbd> copia e <kbd>Ctrl+Shift+V<\/kbd> cola (também <kbd>Shift+Insert<\/kbd>).",
+ "t2": "<kbd>Ctrl+V<\/kbd> vai para o programa no terminal, como em qualquer terminal.",
+ "t3": "A roda do mouse rola o histórico do painel. Com <code>set -g mouse on<\/code> no tmux, cliques e a roda vão para o tmux e os programas.",
+ "t4": "Para trocar de painel, clique nele no trilho ou use o prefixo do tmux.",
+ "t5": "Fonte com <kbd>Ctrl+Shift+=<\/kbd> / <kbd>−<\/kbd> / <kbd>0<\/kbd> ou pelos botões <strong>A−<\/strong> <strong>A+<\/strong> da barra de status. Símbolos, CJK e ícones de Nerd Fonts usam as fontes do sistema.",
+ "sc-h": "Atalhos",
+ "sc-p": "No macOS, use <kbd>Cmd<\/kbd> no lugar de <kbd>Ctrl<\/kbd> nos atalhos com Shift. <kbd>F1<\/kbd> mostra esta lista no app.",
+ "sc-key": "Atalho",
+ "sc-action": "Ação",
+ "sc-g1": "Sessões e abas",
+ "sc-p1": "Ir para qualquer sessão",
+ "sc-t": "Nova sessão no servidor atual",
+ "sc-r": "Renomear a sessão da aba",
+ "sc-w": "Fechar a aba (a sessão continua)",
+ "sc-pg": "Aba anterior / próxima",
+ "sc-e": "Ir para a lista de servidores (Tab percorre, Enter abre)",
+ "sc-g2": "Painéis e janelas",
+ "sc-ds": "Dividir o painel: lado a lado / em cima e embaixo",
+ "sc-n": "Nova janela na sessão da aba",
+ "sc-z": "Ampliar ou restaurar o painel",
+ "sc-k": "Enviar um comando ao painel",
+ "sc-g3": "Texto e ajuda",
+ "sc-cv": "Copiar a seleção / colar",
+ "sc-font": "Fonte maior, menor, padrão",
+ "sc-f1": "Abrir e fechar a ajuda",
+ "https-h": "HTTPS e túneis",
+ "https-note": "Quem tem o token tem um shell na VPS. O servidor escuta só em <code>127.0.0.1<\/code>; para acessar de fora, use uma destas opções.",
+ "o-cf": "HTTPS sem abrir portas. Requer um domínio na Cloudflare.",
+ "o-proxy-h": "Proxy reverso",
+ "o-proxy": "nginx ou Caddy com certificado, apontando para <code>127.0.0.1:7681<\/code> (exemplo em <code>deploy/nginx.conf<\/code>).",
+ "o-ssh-h": "Túnel SSH",
+ "o-ssh": "O mais simples; nada fica exposto. Use <code>http://127.0.0.1:7681<\/code> no app.",
+ "o-ssh-h2": "Túnel SSH",
+ "cf-p": "No painel Zero Trust → Networks → Tunnels → <em>Create a tunnel<\/em> (tipo Cloudflared), instale o conector com o comando mostrado\n      e, em <em>Public Hostname<\/em>, aponte <code>tmux.seudominio.com<\/code> para <code>HTTP<\/code> → <code>127.0.0.1:7681<\/code>.\n      No app, use <code>https://tmux.seudominio.com<\/code>. O servidor mantém o terminal vivo com um ping a cada 30 s, abaixo do limite de inatividade da Cloudflare.",
+ "cfa-p": "<strong>Cloudflare Access (opcional, recomendado):<\/strong> crie um <em>Service Token<\/em> e uma aplicação <em>Self-hosted<\/em> com uma policy\n      <strong>Service Auth<\/strong>. No diálogo do servidor, abra <strong>Cloudflare Access<\/strong> e preencha o Client ID e o Client Secret.",
+ "loopback": "Endereços de loopback (<code>localhost<\/code>, <code>127.0.0.0/8<\/code>, <code>::1<\/code>) contam como conexão segura.\n      Qualquer outro <code>http://<\/code> aparece como <span style=\"color:var(--exposed)\">Sem HTTPS<\/span> e só é salvo depois de você confirmar que entende o risco.",
+ "config-h": "Configuração",
+ "config-p": "Servidores, idioma e tamanho da fonte ficam em <code>client.toml<\/code>, com permissão 600 e uma cópia da versão anterior em <code>client.toml.bak<\/code>:",
+ "config-bad": "Se o arquivo não puder ser lido, o app não grava nada até ele ser corrigido, para não perder os servidores salvos.",
+ "srv-h": "Servidor",
+ "srv-opt": "Opção",
+ "srv-var": "Variável",
+ "srv-def": "Padrão",
+ "srv-tok": "<code>~/.config/tmuxlive/token<\/code> pelo serviço",
+ "srv-sock": "socket padrão do tmux",
+ "srv-guard": "proteção ligada",
+ "srv-upd": "auto-update ligado",
+ "guard-p": "<strong>Proteção contra <code>exit<\/code>:<\/strong> por padrão, <code>exit<\/code> ou <kbd>Ctrl+D<\/kbd> no último shell de uma sessão reinicia o shell em vez de destruir a sessão.\n      Para encerrar de propósito, use <strong>Encerrar sessão…<\/strong> no app.",
+ "colors-h": "Cores da barra do tmux",
+ "colors-p": "Para a barra do tmux combinar com o app, no <code>~/.tmux.conf<\/code> da VPS:",
+ "tr-h": "Problemas comuns",
+ "tr-p": "O app mostra estas mensagens no trilho e no diálogo do servidor. Clique na causa para ver a mensagem técnica.",
+ "tr-msg": "Mensagem",
+ "tr-do": "O que fazer",
+ "tr1-m": "O servidor não respondeu",
+ "tr1-d": "Veja se o <code>tmuxlive-server<\/code> e o túnel (ou o proxy) estão rodando na VPS: <code>systemctl --user status tmuxlive-server<\/code>.",
+ "tr2-m": "Endereço não encontrado",
+ "tr2-d": "Confira a URL do servidor (o nome do domínio ou do túnel).",
+ "tr3-m": "A conexão segura falhou",
+ "tr3-d": "Confira o certificado do proxy ou do túnel.",
+ "tr4-m": "Token recusado",
+ "tr4-d": "Copie de novo: <code>cat ~/.config/tmuxlive/token<\/code>, e edite o servidor.",
+ "tr5-m": "Protegido pelo Cloudflare Access",
+ "tr5-d": "Edite o servidor e preencha o service token (Client ID e Client Secret).",
+ "tr6-d": "O túnel funciona, mas o servidor não está rodando na porta configurada.",
+ "tr7-m": "tmuxlive-server antigo",
+ "tr7-d": "Atualize o servidor; ele também se atualiza sozinho a cada 6 h.",
+ "ver-h": "Verificação",
+ "ver-p": "Os repositórios são assinados com a chave GPG <a href=\"packages.asc\">packages.asc<\/a>. Cada release traz <code>SHA256SUMS<\/code>\n      assinado com Ed25519, e o auto-update recusa qualquer pacote sem assinatura válida.",
+ "st-secure": "Conexão segura",
+ "st-code": "Código",
+ "lang-auto": "Automático (navegador)"
+}
+</script>
 <script>
-  // botão Copiar nos blocos de código
+  // ---------- language: English in the HTML, Portuguese from the catalog above ----------
+  const PT = JSON.parse(document.getElementById("i18n-pt-BR").textContent);
+  const EN = { "page-title": document.title,
+               "page-desc": document.querySelector('meta[name="description"]').content,
+               "copy": "Copy", "copied": "Copied", "copy-fail": "Select and copy" };
+  for (const el of document.querySelectorAll("[data-i18n]")) EN[el.dataset.i18n] = el.innerHTML;
+  for (const el of document.querySelectorAll("[data-i18n-aria]")) EN[el.dataset.i18nAria] = el.getAttribute("aria-label");
+  const STORE = "tmuxlive-lang";
+  const sel = document.getElementById("lang");
+  const browserLang = () => ((navigator.languages || [navigator.language]).find(Boolean) || "en").toLowerCase().startsWith("pt") ? "pt-BR" : "en";
+  let dict = EN;
+  const t = (k) => dict[k] ?? EN[k];
+  function apply(choice) {
+    const lang = choice === "auto" ? browserLang() : choice;
+    dict = lang === "pt-BR" ? PT : EN;
+    document.documentElement.lang = lang;
+    document.title = t("page-title");
+    document.querySelector('meta[name="description"]').content = t("page-desc");
+    for (const el of document.querySelectorAll("[data-i18n]")) el.innerHTML = t(el.dataset.i18n);
+    for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
+    // like the app: "Auto · en" names the language it resolved to
+    sel.options[0].textContent = "Auto · " + lang;
+    sel.options[0].title = t("lang-auto");
+    for (const b of document.querySelectorAll(".copy")) b.textContent = t("copy");
+  }
+  let saved = "auto";
+  try { saved = localStorage.getItem(STORE) || "auto"; } catch {}
+  if (![...sel.options].some((o) => o.value === saved)) saved = "auto";
+  sel.value = saved;
+  sel.addEventListener("change", () => {
+    try { sel.value === "auto" ? localStorage.removeItem(STORE) : localStorage.setItem(STORE, sel.value); } catch {}
+    apply(sel.value);
+  });
+
+  // Copy button on code blocks
   for (const pre of document.querySelectorAll("pre")) {
     const b = document.createElement("button");
-    b.className = "copy"; b.type = "button"; b.textContent = "Copiar";
+    b.className = "copy"; b.type = "button";
     b.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(pre.querySelector("code").innerText); b.textContent = "Copiado"; }
-      catch { b.textContent = "Selecione e copie"; }
-      setTimeout(() => (b.textContent = "Copiar"), 1600);
+      try { await navigator.clipboard.writeText(pre.querySelector("code").innerText); b.textContent = t("copied"); }
+      catch { b.textContent = t("copy-fail"); }
+      setTimeout(() => (b.textContent = t("copy")), 1600);
     });
     pre.appendChild(b);
   }
-  // a seção visível fica selecionada no trilho, como a sessão da aba ativa
+  apply(saved);
+
+  // the visible section is selected in the rail, like the active tab's session
   const links = [...document.querySelectorAll(".rail > nav > ul > li > a")];
   const io = new IntersectionObserver((es) => {
     for (const e of es) if (e.isIntersecting) {

@@ -1,6 +1,6 @@
 ---
 name: TmuxLive
-description: Sessões tmux de várias VPS numa janela só; a conexão é o produto.
+description: The tmux sessions of several VPSes in one window; the connection is the product.
 colors:
   rail: "#14181f"
   field: "#0e1014"
@@ -22,23 +22,23 @@ colors:
   scrim: "rgba(0, 0, 0, 0.59)"
 typography:
   heading:
-    fontFamily: "system sans-serif (fontconfig sans-serif Regular; Helvetica no macOS; Segoe UI no Windows)"
+    fontFamily: "system sans-serif (fontconfig sans-serif Regular; Helvetica on macOS; Segoe UI on Windows)"
     fontSize: "17px"
     fontWeight: 400
   body:
-    fontFamily: "system sans-serif (fontconfig sans-serif Regular; Helvetica no macOS; Segoe UI no Windows)"
+    fontFamily: "system sans-serif (fontconfig sans-serif Regular; Helvetica on macOS; Segoe UI on Windows)"
     fontSize: "14px"
     fontWeight: 400
   label:
-    fontFamily: "system sans-serif (fontconfig sans-serif Regular; Helvetica no macOS; Segoe UI no Windows)"
+    fontFamily: "system sans-serif (fontconfig sans-serif Regular; Helvetica on macOS; Segoe UI on Windows)"
     fontSize: "12px"
     fontWeight: 400
   mono:
-    fontFamily: "Hack (embutida no egui), com fontes do sistema como fallback"
+    fontFamily: "Hack (bundled with egui), with system fonts as fallback"
     fontSize: "13px"
     fontWeight: 400
   terminal:
-    fontFamily: "Hack (embutida no egui), com fontes do sistema como fallback"
+    fontFamily: "Hack (bundled with egui), with system fonts as fallback"
     fontSize: "14px"
     fontWeight: 400
 rounded:
@@ -122,190 +122,190 @@ components:
 
 ## Overview
 
-**Creative North Star: "O Traço do Link"**
+**Creative North Star: "The Link Line"**
 
-TmuxLive é um app nativo (egui, OpenGL) com o mesmo visual em Linux, macOS e Windows, que não segue as convenções de nenhum sistema. A identidade inteira sai de uma ideia só: cada servidor, cada aba e cada terminal mostra o estado da conexão como um traço desenhado. A forma do traço muda junto com a cor (contínuo, aberto no meio, tracejado em movimento, cortado), então o estado nunca depende só da cor. O mesmo traço, na largura toda, é a borda superior do terminal.
+TmuxLive is a native app (egui, OpenGL) with the same look on Linux, macOS and Windows, following no system's conventions. The whole identity comes from a single idea: every server, every tab and every terminal shows the connection state as a drawn line. The line's shape changes along with its color (solid, open in the middle, a moving dash, cut), so the state never depends on color alone. The same line, at full width, is the terminal's top edge.
 
-O resto é silêncio de propósito. Um trilho lateral em ardósia escura ao lado de um campo de terminal quase preto, texto em branco frio e cinza-aço, densidade compacta com alvos de 24 px, uma fonte sem serifa do sistema na interface e monoespaçada só onde há terminal ou dado literal. Não há cor de marca: verde, âmbar, azul e vermelho existem só para estado. A hierarquia vem de tom (texto, apagado, tênue) e de tamanho, nunca de peso.
+Everything else is deliberately quiet. A dark slate sidebar rail next to a near-black terminal field, cool white and steel-gray text, compact density with 24 px targets, the system sans-serif for the interface and monospace only where there is a terminal or literal data. There is no brand color: green, amber, blue and red exist only for state. Hierarchy comes from tone (text, muted, faint) and size, never from weight.
 
-A recusa confirmada pelo contrato de direção: o casco neutro de ferramenta de dev com bolinhas de semáforo e um muro vermelho de erro. Quando o link cai, o usuário vê o traço andando e a frase "a sessão continua rodando no servidor", não uma aba perdida.
+The refusal confirmed by the direction contract: the neutral dev-tool shell with traffic-light dots and a red error wall. When the link drops, the user sees the line moving and the sentence "The session is still running on the server", not a lost tab.
 
 **Key Characteristics:**
-- O estado do link é desenhado (traço), não escrito com um ponto colorido.
-- Cor só para estado; neutros frios para todo o resto.
-- Densidade compacta: alvo de 24 px, espaçamento 8 × 4 px.
-- Um peso de fonte só (Regular); hierarquia por tom e tamanho.
-- Ícones desenhados em traço de 1,6 px, sem fonte de ícones.
-- Plano, com sombra macia só em janelas e menus que flutuam.
+- Link state is drawn (a line), not written with a colored dot.
+- Color only for state; cool neutrals for everything else.
+- Compact density: 24 px target, 8 × 4 px spacing.
+- A single font weight (Regular); hierarchy through tone and size.
+- Icons drawn with a 1.6 px stroke, no icon font.
+- Flat, with a soft shadow only on windows and menus that float.
 
 ## Colors
 
-Neutros frios de ardósia, do quase preto ao branco azulado, e quatro cores de estado saturadas que só aparecem quando há algo a dizer sobre a conexão ou sobre uma ação.
+Cool slate neutrals, from near-black to bluish white, and four saturated state colors that only appear when there is something to say about the connection or an action.
 
 ### Primary
-As cores de estado ocupam o papel que em outros sistemas seria o acento. Nenhuma delas decora.
+The state colors take the role an accent would play in other systems. None of them decorates.
 
-- **Verde Link** (link-secure): conexão segura (HTTPS ou loopback). Traço contínuo; aviso de sucesso na barra de status. 8:1 sobre o trilho.
-- **Âmbar Exposto** (link-exposed): conectado sem HTTPS, o token trafega aberto. Traço aberto no meio; aviso `warn-http` no diálogo de servidor; "atualização disponível" e avisos da ajuda. 8,2:1 sobre o trilho.
-- **Azul Reconectando** (link-reconnect): conectando ou reconectando. Traço tracejado que anda; texto do estado na barra de status; cor de hiperlink do egui. 7,3:1 sobre o trilho.
-- **Vermelho Caído** (link-down): fora do ar e erro. Traço cortado; aviso de erro na barra de status; itens destrutivos de menu ("Encerrar sessão", "Fechar janela", "Remover") em texto vermelho. 5,4:1 sobre o trilho.
+- **Link Green** (link-secure): secure connection (HTTPS or loopback). Solid line; success notice in the status bar. 8:1 on the rail.
+- **Exposed Amber** (link-exposed): connected without HTTPS, the token travels unencrypted. Line open in the middle; `warn-http` notice in the server dialog; "Update available" and help notices. 8.2:1 on the rail.
+- **Reconnecting Blue** (link-reconnect): connecting or reconnecting. A moving dashed line; state text in the status bar; egui's hyperlink color. 7.3:1 on the rail.
+- **Down Red** (link-down): down and error. Cut line; error notice in the status bar; destructive menu items ("Kill session…", "Close window…", "Remove server…") in red text. 5.4:1 on the rail.
 
 ### Secondary
-- **Vermelho Destrutivo** (danger): só o preenchimento do botão de confirmação destrutiva, com texto branco (5,5:1). Mais escuro que o Vermelho Caído para segurar texto branco.
+- **Destructive Red** (danger): only the fill of the destructive confirmation button, with white text (5.5:1). Darker than Down Red so it can hold white text.
 
 ### Neutral
-- **Ardósia do Trilho** (rail): trilho lateral, barra de status, cartão centralizado das telas vazias.
-- **Campo do Terminal** (field): fundo do terminal e da área central, fundo de campos de texto, abas não selecionadas, texto do botão principal. Também é a cor de fundo padrão do emulador.
-- **Superfície** (surface): diálogos, menus, faixa de reconexão, botões em repouso.
-- **Hover** (hover): fundo de botão e de botão de ícone sob o ponteiro ou com foco do teclado.
-- **Selecionado** (selected): aba ativa, botão pressionado, seleção de texto (inclusive células selecionadas no terminal).
-- **Borda** (border): contorno de 1 px de diálogos e menus, guias da árvore e separadores. Guias e separadores são decorativos (a estrutura também é dada por recuo e espaço), por isso ficam discretos (≈1,7:1) e fora da exigência de 3:1; tudo que identifica um controle usa o Contorno.
-- **Contorno** (edge): contorno de 1 px de botões, campos e cartões; 3:1 sobre o trilho e o campo, para o controle ser reconhecível sem o preenchimento. A aba ativa usa o contorno em secundário (muted), que dá 3:1 também contra o próprio fundo selecionado.
-- **Foco** (focus): contorno de 1 px de hover em controles; anel de foco do terminal. O foco do teclado no trilho é diferente do hover: contorno de 2 px em texto.
-- **Texto** (text): texto principal, nomes de servidor online, sessões abertas, preenchimento do botão principal.
-- **Apagado** (muted): texto secundário, 7:1 sobre o trilho. Servidores fora do ar, sessões fechadas, abas não selecionadas, ícones em repouso, estado secundário de linha.
-- **Tênue** (faint): texto terciário, ≥ 4,5:1 sobre trilho, campo e superfície (4,7:1 na superfície). Marcas "padrão" e "aberta", contagens, ajuda de campo, detalhes de erro.
-- **Texto do Terminal** (terminal-fg): cor de frente padrão do emulador.
+- **Rail Slate** (rail): sidebar rail, status bar, the centered card of empty screens.
+- **Terminal Field** (field): background of the terminal and the central area, text field background, unselected tabs, primary button text. Also the emulator's default background color.
+- **Surface** (surface): dialogs, menus, reconnect banner, buttons at rest.
+- **Hover** (hover): button and icon button background under the pointer or with keyboard focus.
+- **Selected** (selected): active tab, pressed button, text selection (including selected cells in the terminal).
+- **Border** (border): 1 px outline of dialogs and menus, tree guides and separators. Guides and separators are decorative (indent and spacing also convey the structure), so they stay quiet (≈1.7:1) and outside the 3:1 requirement; everything that identifies a control uses Edge.
+- **Edge** (edge): 1 px outline of buttons, fields and cards; 3:1 on the rail and the field, so a control is recognizable without its fill. The active tab uses the outline in muted, which also gives 3:1 against its own selected fill.
+- **Focus** (focus): 1 px hover outline on controls; terminal focus ring. Keyboard focus in the rail differs from hover: a 2 px outline in text.
+- **Text** (text): primary text, online server names, open sessions, primary button fill.
+- **Muted** (muted): secondary text, 7:1 on the rail. Servers that are down, closed sessions, unselected tabs, icons at rest, a row's secondary state.
+- **Faint** (faint): tertiary text, ≥ 4.5:1 on rail, field and surface (4.7:1 on surface). "default" and "open" marks, counts, field help, error details.
+- **Terminal Text** (terminal-fg): the emulator's default foreground color.
 
-### Paleta ANSI do terminal
-Os 16 índices do xterm são do próprio app e conversam com os estados: vermelho 1 = Vermelho Caído, verde 2 = Verde Link. Valores: `#1e2229 #e5655c #4cc38a #e3c04c #4f8fe8 #c678dd #3fb8c9 #d4d9e0` (0–7) e `#6c7682 #ff7b72 #6edba3 #f2d36b #79adff #d995ec #63d2e0 #ffffff` (8–15). Índices 16–255 seguem o cubo e a rampa de cinza padrão do xterm. Negrito em 0–7 clareia para 8–15; `dim` multiplica a frente por 0,6.
+### Terminal ANSI palette
+The 16 xterm indexes belong to the app and talk to the states: red 1 = Down Red, green 2 = Link Green. Values: `#1e2229 #e5655c #4cc38a #e3c04c #4f8fe8 #c678dd #3fb8c9 #d4d9e0` (0–7) and `#6c7682 #ff7b72 #6edba3 #f2d36b #79adff #d995ec #63d2e0 #ffffff` (8–15). Indexes 16–255 follow xterm's standard cube and gray ramp. Bold on 0–7 brightens to 8–15; `dim` multiplies the foreground by 0.6.
 
 ### Named Rules
-**The Color-Only-For-State Rule.** Verde, âmbar, azul e vermelho só aparecem para dizer algo: estado do link, sucesso ou erro de uma ação, uma ação destrutiva ou um aviso que pede atenção. Nenhum desses tons decora, marca a marca ou destaca navegação. A ação principal é branca (texto sobre campo), não colorida.
+**The Color-Only-For-State Rule.** Green, amber, blue and red only appear to say something: link state, an action's success or error, a destructive action or a notice that needs attention. None of these hues decorates, brands or highlights navigation. The primary action is white (text on field), not colored.
 
-**The Calm-When-Secure Rule.** Quando o link está seguro, o texto do estado na barra de status fica apagado (muted); só os estados que pedem atenção ganham cor no texto. O traço verde continua lá.
+**The Calm-When-Secure Rule.** When the link is secure, the state text in the status bar stays muted; only states that need attention get colored text. The green line is still there.
 
 ## Typography
 
-**Body Font:** sans-serif Regular do sistema (fontconfig `sans-serif:style=Regular` no Linux, Helvetica no macOS, Segoe UI no Windows), com a Ubuntu Light do egui como fallback.
-**Label/Mono Font:** Hack (embutida no egui), seguida de fontes do sistema que cobrem ✓, separadores Powerline, ícones Nerd Fonts, braille e CJK.
+**Body Font:** the system's Regular sans-serif (fontconfig `sans-serif:style=Regular` on Linux, Helvetica on macOS, Segoe UI on Windows), with egui's Ubuntu Light as fallback.
+**Label/Mono Font:** Hack (bundled with egui), followed by system fonts that cover ✓, Powerline separators, Nerd Fonts icons, braille and CJK.
 
-**Character:** a fonte do próprio sistema deixa a interface com cara de ferramenta, sem voz tipográfica; a monoespaçada marca o que é literal (terminal, comandos, atalhos).
+**Character:** the system's own font makes the interface feel like a tool, with no typographic voice; monospace marks what is literal (terminal, commands, shortcuts).
 
 ### Hierarchy
-- **Heading** (Regular, 17 px): título de diálogo, da ajuda e das telas vazias. Não há tamanho maior.
-- **Body** (Regular, 14 px): todo texto de interface, rótulos de botão, nomes no trilho, abas, barra de status.
-- **Label** (Regular, 12 px): marcas e metadados ("padrão", "aberta", contagens), estado de servidor fora do ar, ajuda de campo, detalhes de erro, painéis.
-- **Mono** (Regular, 13 px): dados literais fora do terminal: o comando do token, linhas de código das boas-vindas, atalhos na ajuda.
-- **Terminal** (Regular, 14 px por padrão, ajustável de 9 a 28 px com A− / A+ e salvo na configuração).
+- **Heading** (Regular, 17 px): dialog, help and empty-screen titles. There is no larger size.
+- **Body** (Regular, 14 px): all interface text, button labels, names in the rail, tabs, status bar.
+- **Label** (Regular, 12 px): marks and metadata ("default", "open", counts), the state of a server that is down, field help, error details, panes.
+- **Mono** (Regular, 13 px): literal data outside the terminal: the token command, code lines on the welcome card, shortcuts in Help.
+- **Terminal** (Regular, 14 px by default, adjustable from 9 to 28 px with A− / A+ and saved in the configuration).
 
 ### Named Rules
-**The One-Weight Rule.** Tudo é Regular. A hierarquia vem do tom (texto, apagado, tênue) e do tamanho (17/14/12), não de negrito. O `strong()` do código não muda o peso; com a cor explícita, não muda nada.
+**The One-Weight Rule.** Everything is Regular. Hierarchy comes from tone (text, muted, faint) and size (17/14/12), not bold. `strong()` in the code does not change the weight; with an explicit color, it changes nothing.
 
-**The Monospace-Means-Literal Rule.** Monoespaçada só no terminal e em texto que o usuário copia ou digita como está. Rótulos, títulos e estados usam a sem serifa.
+**The Monospace-Means-Literal Rule.** Monospace only in the terminal and in text the user copies or types verbatim. Labels, titles and states use the sans-serif.
 
 ## Layout
 
-Janela de três regiões fixas, pensada para N servidores:
+A window with three fixed regions, designed for N servers:
 
-- **Trilho lateral** à esquerda: 270 px por padrão, redimensionável, mínimo 200 px; margem interna 10 px na horizontal e 4 px na vertical. Cabeçalho "Servidores" com botão de adicionar; cada servidor é uma linha recolhível (traço do link 16 × 18 px, nome, marca "padrão", contagem quando recolhido, botões + e ⋯ à direita) com as sessões recuadas abaixo e as janelas e painéis dentro delas. Servidor fora do ar mostra uma linha de 12 px com a contagem regressiva e o botão de tentar de novo. Filtro aparece só a partir de alguns servidores. 6 px entre servidores.
-- **Área central** em campo do terminal com margem de 4 px: tira de abas, 4 px, terminal. Sem abas, um cartão centralizado (largura máxima 540 px, 14% da altura acima) com boas-vindas, erro de configuração ou a lista para abrir sessão.
-- **Barra de status** embaixo: 35 px de altura, margem 2 × 10 px. Resumo do link ativo sempre à esquerda (traço, servidor · sessão, texto do estado), com o aviso corrente depois de um separador; à direita Ajuda, idioma, separador, A− tamanho A+, atualização disponível e a dica "clique no terminal para digitar".
+- **Sidebar rail** on the left: 270 px by default, resizable, 200 px minimum; inner margin 10 px horizontal and 4 px vertical. A "Servers" header with an add button; each server is a collapsible row (16 × 18 px link line, name, "default" mark, count when collapsed, + and ⋯ buttons on the right) with its sessions indented below and the windows and panes inside them. A server that is down shows a 12 px line with the countdown and the retry button. The filter only appears from a handful of servers on. 6 px between servers.
+- **Central area** in terminal field with a 4 px margin: tab strip, 4 px, terminal. With no tabs, a centered card (540 px max width, 14% of the height above it) with the welcome, a configuration error or the list to open a session.
+- **Status bar** at the bottom: 35 px high, 2 × 10 px margin. The active link summary is always on the left (line, server · session, state text), followed by the current notice after a separator; on the right Help, language, separator, A− size A+, update available and the "Click the terminal to type" hint.
 
-Ritmo: espaçamento entre itens 8 px na horizontal e 4 px na vertical; recuo de 16 px por nível; respiros verticais de 4, 6, 8, 10, 12, 14 e 16 px dentro de diálogos e cartões. O terminal desenha as células a 6 px da esquerda e 8 px do topo. O diálogo de servidor tem 460 px de largura; a ajuda, 600 px. Diálogos e ajuda ficam sobre um véu preto a ~60%, e o que está atrás não reage nem mostra dicas.
+Rhythm: 8 px horizontal and 4 px vertical spacing between items; 16 px indent per level; vertical breathing room of 4, 6, 8, 10, 12, 14 and 16 px inside dialogs and cards. The terminal draws its cells 6 px from the left and 8 px from the top. The server dialog is 460 px wide; Help, 600 px. Dialogs and Help sit on a ~60% black scrim, and what is behind them neither reacts nor shows tooltips.
 
-**Site (`packaging/site`)**: a página de instalação e documentação usa os mesmos tokens e a mesma anatomia do app, para quem chega reconhecer a janela: trilho de seções à esquerda (264 px, fixo), tira com uma aba e a borda de conexão de 2 px, conteúdo em campo com coluna de leitura de 820 px e barra de status de 36 px embaixo. Abaixo de 860 px o trilho vira uma faixa horizontal no topo e a tira de abas some. No site o traço aparece só onde descreve estado (legenda, miniatura do app, barra), nunca como enfeite de navegação.
+**Site (`packaging/site`)**: the installation and documentation page uses the app's tokens and anatomy, so visitors recognize the window: a section rail on the left (264 px, fixed), a strip with one tab and the 2 px connection edge, content on field with an 820 px reading column, and a 36 px status bar at the bottom, with the language picker ("Auto · en", English, Português) as in the app. Below 860 px the rail becomes a horizontal band at the top and the tab strip goes away. On the site the line only appears where it describes state (legend, app thumbnail, bar), never as navigation decoration.
 
 ### Named Rules
-**The 24-Pixel Rule.** Todo alvo clicável tem pelo menos 24 × 24 px (tamanho de interação do egui e dos botões de ícone).
+**The 24-Pixel Rule.** Every clickable target is at least 24 × 24 px (egui's interaction size and the icon buttons' size).
 
 ## Elevation & Depth
 
-Plano por padrão. A profundidade vem do tom: campo (mais escuro) sob o trilho, superfície acima dos dois, hover e selecionado acima da superfície, cada degrau um pouco mais claro e mais azul. Sombra existe só no que flutua sobre a janela.
+Flat by default. Depth comes from tone: field (darkest) under the rail, surface above both, hover and selected above surface, each step a little lighter and bluer. Shadows exist only on what floats over the window.
 
 ### Shadow Vocabulary
-- **Janela** (`0 8px 24px rgba(0,0,0,0.43)`, alfa 110/255): diálogos, ajuda, faixa de reconexão.
-- **Popup** (`0 4px 12px rgba(0,0,0,0.35)`, alfa 90/255): menus ⋯, menus de contexto, dicas, seletor de idioma.
+- **Window** (`0 8px 24px rgba(0,0,0,0.43)`, alpha 110/255): dialogs, Help, reconnect banner.
+- **Popup** (`0 4px 12px rgba(0,0,0,0.35)`, alpha 90/255): ⋯ menus, context menus, tooltips, language picker.
 
 ### Named Rules
-**The Tonal-Stack Rule.** Superfícies fixas (trilho, barra, área central, abas, cartões) não têm sombra; separam-se por tom e, quando precisam, por borda de 1 px. Sombra é só para o que flutua.
+**The Tonal-Stack Rule.** Fixed surfaces (rail, bar, central area, tabs, cards) have no shadow; they separate by tone and, when needed, by a 1 px border. Shadows are only for what floats.
 
 ## Shapes
 
-Cantos discretamente arredondados em três degraus: 5 px em controles (botões, campos, abas, botões de ícone, foco), 6 px em menus, 8 px em diálogos, janelas e cartões. Bordas sempre de 1 px. O terminal e suas células são retos (raio 0), e o anel de foco do terminal também.
+Subtly rounded corners in three steps: 5 px on controls (buttons, fields, tabs, icon buttons, focus), 6 px on menus, 8 px on dialogs, windows and cards. Borders are always 1 px. The terminal and its cells are square (radius 0), and so is the terminal's focus ring.
 
-O traço do link é a forma-assinatura: uma linha horizontal de 2,5 px no tamanho de glifo e de 2 px na largura toda, sem pontas arredondadas decorativas.
+The link line is the signature shape: a horizontal line 2.5 px thick at glyph size and 2 px at full width, with no decorative rounded caps.
 
 ## Components
 
-### O Traço do Link (assinatura)
-O mesmo desenho em três escalas: glifo de 14–16 px no trilho, nas abas, na barra de status, na busca e no aviso de HTTP; e borda superior de 2 px na largura toda do terminal, na cor do link da aba ativa. Tem dica com o texto do estado.
+### The Link Line (signature)
+The same drawing at three scales: a 14–16 px glyph in the rail, tabs, status bar, quick switcher and HTTP warning; and a full-width 2 px top edge on the terminal, in the active tab's link color. It has a tooltip with the state text.
 
-| Estado | Cor | Forma |
+| State | Color | Shape |
 |---|---|---|
-| Seguro (HTTPS ou loopback) | link-secure | Contínuo. |
-| Exposto (sem HTTPS) | link-exposed | Aberto no meio: no glifo, dois traços com um vão de 34% do comprimento (mínimo 4 px); na borda do terminal, traços de 96 px com vãos regulares de 16 px, mais o rótulo "Sem HTTPS" na tira de abas. |
-| Conectando | link-reconnect | Em movimento: no glifo, um segmento de 5 px que percorre um trilho apagado (35%); na borda, tracejado de 14 px que anda a 18 px/s. |
-| Reconectando | link-reconnect | Igual a Conectando; o texto ao lado diz qual é. |
-| Caído | link-down | Cortado: as pontas ficam a 55% de intensidade, vão de 30% no meio, e um risco diagonal de 1,5 px na cor cheia marca o corte. |
+| Secure (HTTPS or loopback) | link-secure | Solid. |
+| Exposed (no HTTPS) | link-exposed | Open in the middle: on the glyph, two strokes with a gap of 34% of the length (4 px minimum); on the terminal edge, 96 px dashes with regular 16 px gaps, plus the "No HTTPS" label in the tab strip. |
+| Connecting | link-reconnect | Moving: on the glyph, a 5 px segment travelling along a muted track (35%); on the edge, 14 px dashes moving at 18 px/s. |
+| Reconnecting | link-reconnect | Same as Connecting; the text next to it says which. |
+| Down | link-down | Cut: the ends at 55% intensity, a 30% gap in the middle, and a 1.5 px diagonal stroke in full color marks the cut. |
 
-Conectando e Reconectando dividem forma e cor; o que os distingue é o texto ("Conectando…", "Reconectando…") e o contexto (a faixa sobre o último quadro).
+Connecting and Reconnecting share shape and color; what tells them apart is the text ("Connecting…", "Reconnecting…") and the context (the banner over the last frame).
 
 ### Buttons
-- **Shape:** cantos de controle (5 px), contorno de 1 px, padding 4 × 10 px, altura mínima 24 px, sem expansão no hover.
-- **Padrão:** superfície com borda; hover vai para hover com contorno de foco; pressionado vai para selecionado com contorno de foco.
-- **Principal:** preenchido de texto (branco frio) com rótulo em campo (quase preto). Uma por diálogo ou cartão ("Testar e salvar", "Adicionar servidor", "Tentar de novo"). Desabilitado é esmaecido pelo egui.
-- **Destrutivo:** preenchido de Vermelho Destrutivo com texto branco e o verbo da ação ("Encerrar sessão", "Remover servidor"). Só na confirmação; no menu, a mesma ação é texto vermelho caído.
-- **Pequeno:** A− / A+ têm alvo mínimo de 32 × 24 px; "Copiar" é botão pequeno. A versão fica só na Ajuda, junto de "Verificar atualizações".
+- **Shape:** control corners (5 px), 1 px outline, 4 × 10 px padding, 24 px minimum height, no growth on hover.
+- **Default:** surface with border; hover goes to hover with a focus outline; pressed goes to selected with a focus outline.
+- **Primary:** filled with text (cool white) with a field (near-black) label. One per dialog or card ("Test and save", "Add server", "Try again"). Disabled is dimmed by egui.
+- **Destructive:** filled with Destructive Red, white text and the action's verb ("Kill session", "Remove server"). Only in the confirmation; in the menu, the same action is Down Red text.
+- **Small:** A− / A+ have a 32 × 24 px minimum target; "Copy" is a small button. The version only appears in Help, next to "Check for updates".
 
 ### Icon Buttons
-- Alvo de 24 × 24 px, sem fundo em repouso; fundo hover (5 px) no hover e no foco do teclado; foco acrescenta contorno de 1 px na cor de foco.
-- Ícone apagado em repouso, texto no hover.
-- Quatro ícones desenhados num traço de 1,6 px, raio 5 px: mais (+), mais opções (três pontos de 1,6 px), fechar (×) e tentar de novo (arco de 270° com ponta de seta). Sempre com dica.
+- 24 × 24 px target, no background at rest; hover background (5 px) on hover and keyboard focus; focus adds a 1 px outline in the focus color.
+- Icon muted at rest, text on hover.
+- Four icons drawn with a 1.6 px stroke, 5 px radius: plus (+), more actions (three 1.6 px dots), close (×) and retry (a 270° arc with an arrowhead). Always with a tooltip.
 
 ### Tabs
-- Pílula de canto 5 px, padding 0 × 8 px, altura 26 px: glifo do link, rótulo (servidor · sessão quando há mais de um servidor) e botão de fechar.
-- Não selecionada: fundo campo, texto apagado. Selecionada: fundo selecionado, texto principal.
-- Clique ativa e devolve o foco ao terminal; clique do meio fecha. A dica de fechar lembra que a sessão continua no servidor.
+- A pill with 5 px corners, 0 × 8 px padding, 26 px high: link glyph, label (server · session when there is more than one server) and close button.
+- Unselected: field background, muted text. Selected: selected background, primary text.
+- A click activates it and gives focus back to the terminal; a middle click closes it. The close tooltip reminds that the session keeps running on the server.
 
 ### Inputs / Fields
-- **Style:** fundo campo, cantos 5 px, contorno de 1 px na borda em repouso, texto 14 px; rótulo acima, ajuda em 12 px tênue abaixo.
-- **Focus:** contorno de seleção (1 px em texto).
-- **Aviso:** URL http fora do loopback mostra, logo abaixo, o glifo Exposto e o texto `warn-http` em âmbar 12 px. Erro de teste aparece em vermelho caído com "Detalhes" recolhível em tênue.
+- **Style:** field background, 5 px corners, 1 px border outline at rest, 14 px text; label above, 12 px faint help below.
+- **Focus:** selection outline (1 px in text).
+- **Warning:** an http URL outside loopback shows, right below, the Exposed glyph and the `warn-http` text in 12 px amber. A test error shows in Down Red with a collapsible "Details" in faint.
 
-### Navigation (trilho lateral)
-- Linhas recolhíveis do egui. Servidor online: nome em texto; fora do ar: nome apagado com o traço cortado e a linha de nova tentativa.
-- Sessão aberta em texto com a marca "aberta" tênue; fechada em apagado; ativa com o fundo de seleção.
-- Janela "índice · nome" (ativa em texto, outras apagadas); painéis em 12 px, recuados, só quando há mais de um.
-- Cada linha tem menu ⋯ e o mesmo menu no clique direito; ações destrutivas em vermelho caído. Numa sessão que já tem aba, a primeira ação é "Ir para a aba".
-- Painel: "Painel N · comando". Diretório e tamanho ficam na dica; no trilho, eles mudavam a cada redimensionamento e empurravam o ⋯.
-- O trilho não alarga com o conteúdo: textos longos quebram em linhas (a causa do servidor fora do ar) ou são curtos por desenho.
-- Servidor fora do ar: a causa provável em linguagem simples, inteira. A mensagem técnica do erro aparece só com um clique na causa, rotulada "Mensagem técnica".
-- No cartão "Abrir uma sessão", o servidor fora do ar segue o padrão do trilho (nome e estado em secundário; vermelho só no traço), e o servidor que ainda conecta aparece com "Conectando…".
-- Clique de mouse no trilho devolve o teclado ao terminal da aba ativa; Ctrl+Shift+E leva o teclado ao trilho.
+### Navigation (sidebar rail)
+- egui collapsible rows. Online server: name in text; down: muted name with the cut line and the retry line.
+- Open session in text with the faint "open" mark; closed in muted; active with the selection background.
+- Window "index · name" (active in text, others muted); panes at 12 px, indented, only when there is more than one.
+- Every row has a ⋯ menu and the same menu on right click; destructive actions in Down Red. On a session that already has a tab, the first action is "Go to tab".
+- Pane: "Pane N · command". Directory and size are in the tooltip; in the rail, they changed on every resize and pushed the ⋯ around.
+- The rail does not widen with its content: long texts wrap (the cause of a server being down) or are short by design.
+- Server down: the likely cause in plain language, in full. The error's technical message only appears on a click on the cause, labeled "Technical message".
+- On the "Open a session" card, a server that is down follows the rail's pattern (name and state in secondary; red only on the line), and a server that is still connecting shows "Connecting…".
+- A mouse click in the rail gives the keyboard back to the active tab's terminal; Ctrl+Shift+E moves the keyboard to the rail.
 
 ### Terminal
-- Campo quase preto, borda superior com o traço do link na largura toda.
-- Com foco: anel de 1 px na cor de foco, começando 3 px abaixo do topo para não cobrir o traço; cursor em bloco cheio (frente a 55%). Sem foco: cursor só contornado (frente a 60%).
-- Seleção pinta as células de selecionado.
-- Fora do ar ou reconectando: o último quadro fica esmaecido (véu de campo a 72%) e não aceita entrada; por cima, uma faixa em superfície na largura toda do terminal, presa ao topo (decisão: mais visível, cobre as primeiras linhas e não move o quadro), a frase "Conexão perdida. A sessão continua rodando no servidor.", a contagem regressiva, o motivo em tênue e o botão "Reconectar agora".
+- Near-black field, top edge with the full-width link line.
+- Focused: 1 px ring in the focus color, starting 3 px below the top so it does not cover the line; solid block cursor (foreground at 55%). Unfocused: outlined cursor only (foreground at 60%).
+- Selection paints the cells in selected.
+- Down or reconnecting: the last frame stays dimmed (field veil at 72%) and takes no input; over it, a surface banner across the terminal's full width, pinned to the top (decision: more visible, covers the first lines and does not move the frame), with the sentence "Connection lost. The session is still running on the server.", the countdown, the reason in faint and the "Reconnect now" button.
 
 ### Dialogs
-- Superfície, borda 1 px, cantos 8 px, margem interna 22 px (18 px nos diálogos padrão do egui), sombra de janela. Título 17 px, campos, ação principal à esquerda e "Cancelar" ao lado. Regra das confirmações destrutivas: a ordem se inverte de propósito, "Cancelar" primeiro e o botão destrutivo vermelho depois, e o Enter cancela, para um Enter vindo do terminal nunca encerrar nada.
+- Surface, 1 px border, 8 px corners, 22 px inner margin (18 px in egui's standard dialogs), window shadow. 17 px title, fields, primary action on the left and "Cancel" next to it. The destructive confirmation rule: the order is deliberately reversed, "Cancel" first and the red destructive button after it, and Enter cancels, so an Enter coming from the terminal never kills anything.
 
-### Cards (telas vazias)
-- Trilho com borda de 1 px, cantos 8 px, padding 24 px, largura máxima 540 px, centralizado. Boas-vindas: título, introdução em apagado, passos numerados e linhas de código (monoespaçada sobre campo, com "Copiar").
+### Cards (empty screens)
+- Rail with a 1 px border, 8 px corners, 24 px padding, 540 px max width, centered. Welcome: title, introduction in muted, numbered steps and code lines (monospace on field, with "Copy").
 
 ### Status Bar
-- Trilho, 35 px. O estado do link ativo é o primeiro elemento: glifo, "servidor · sessão" em texto, estado em apagado quando seguro ou na cor do estado quando pede atenção. Avisos substituem esse resumo: sucesso em verde por alguns segundos, erro em vermelho até ser dispensado (botão ×).
+- Rail, 35 px. The active link's state is the first element: glyph, "server · session" in text, the state in muted when secure or in the state's color when it needs attention. Notices come after that summary: success in green for a few seconds, error in red until dismissed (× button).
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** mostrar o estado do link com o traço desenhado, na forma e na cor do estado, em todo lugar que represente um servidor ou um terminal.
-- **Do** manter o texto do estado ao lado ou na dica do traço ("Conexão segura", "Sem HTTPS: o token trafega aberto", "Reconectando…", "Fora do ar").
-- **Do** usar verde, âmbar, azul e vermelho só para estado, sucesso, erro, ação destrutiva ou aviso.
-- **Do** fazer a ação principal de um diálogo branca (texto sobre campo) e a destrutiva vermelha com o verbo da ação.
-- **Do** manter alvos de 24 × 24 px, cantos 5/6/8 px e bordas de 1 px.
-- **Do** criar hierarquia com tom (texto, apagado, tênue) e tamanho (17/14/12 px), em Regular.
-- **Do** desenhar ícones novos em traço de 1,6 px no mesmo quadro de 24 px.
-- **Do** dizer, em toda perda de conexão, que a sessão continua no servidor.
+- **Do** show link state with the drawn line, in the state's shape and color, everywhere a server or terminal is represented.
+- **Do** keep the state text next to the line or in its tooltip ("Secure connection", "No HTTPS: the token travels unencrypted", "Reconnecting…", "Down").
+- **Do** use green, amber, blue and red only for state, success, error, destructive actions or notices.
+- **Do** make a dialog's primary action white (text on field) and the destructive one red with the action's verb.
+- **Do** keep 24 × 24 px targets, 5/6/8 px corners and 1 px borders.
+- **Do** build hierarchy with tone (text, muted, faint) and size (17/14/12 px), in Regular.
+- **Do** draw new icons with a 1.6 px stroke in the same 24 px frame.
+- **Do** say, on every connection loss, that the session is still on the server.
 
 ### Don't:
-- **Don't** usar um ponto colorido (semáforo) para o estado do link, nem cor sem a forma correspondente.
-- **Don't** usar cor de estado como acento, marca ou destaque de navegação.
-- **Don't** trocar a sessão por um muro vermelho de erro quando o link cai; o último quadro fica visível e esmaecido.
-- **Don't** usar fonte de ícones ou emoji como ícone de interface.
-- **Don't** usar monoespaçada em rótulos, títulos ou estados.
-- **Don't** pôr sombra em superfícies fixas (trilho, barra, abas, cartões).
-- **Don't** usar negrito para hierarquia.
+- **Don't** use a colored dot (traffic light) for link state, or color without the matching shape.
+- **Don't** use a state color as an accent, brand mark or navigation highlight.
+- **Don't** replace the session with a red error wall when the link drops; the last frame stays visible and dimmed.
+- **Don't** use an icon font or emoji as interface icons.
+- **Don't** use monospace for labels, titles or states.
+- **Don't** put shadows on fixed surfaces (rail, bar, tabs, cards).
+- **Don't** use bold for hierarchy.

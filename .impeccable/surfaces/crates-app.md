@@ -19,8 +19,8 @@ OWN-WORLD: Deep slate rail (#14181f) beside a near-black terminal field (#0e1014
 
 STORY: The visitor sees every server and its link at a glance, opens a session with one click, works in the terminal, and when the link breaks sees the line travelling and the words "the session is still on the server" instead of losing the tab.
 
-FIRST VIEWPORT: Left rail ~260 px: header "Servidores" with add button; each server row = link glyph + name + session count, sessions indented below; offline servers collapse to one muted line with countdown. Right: tab strip with link glyphs per tab, then the terminal; the terminal's top edge is a full-width 2 px line in the active tab's link colour. Status bar: active link summary left, language, font size, help, version right. Primary action: click a session row.
+FIRST VIEWPORT: Left rail ~260 px: header "Servers" with add button; each server row = link glyph + name + session count, sessions indented below; offline servers collapse to one muted line with countdown. Right: tab strip with link glyphs per tab, then the terminal; the terminal's top edge is a full-width 2 px line in the active tab's link colour. Status bar: active link summary left, language, font size, help, version right. Primary action: click a session row.
 
-FORM: pinned by the user, no roll. seed: none (pinned) "Identidade via conexão: Criar uma linguagem visual própria a partir do estado da conexão (segura, exposta, reconectando, caída), aplicada no servidor, na aba e no terminal."
+FORM: pinned by the user, no roll. seed: none (pinned) "Identity through the connection: create a visual language of its own from the connection state (secure, exposed, reconnecting, down), applied to the server, the tab and the terminal."
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

@@ -84,6 +84,11 @@ pub async fn connect(client: &Client, sid: u32, cols: u16, rows: u16) -> Result<
     let mut req = client.attach_url(sid, cols, rows)?.as_str().into_client_request()?;
     req.headers_mut()
         .insert(header::AUTHORIZATION, format!("Bearer {}", client.token()).parse()?);
+    if let Some(access) = client.access() {
+        for (name, value) in access.headers()? {
+            req.headers_mut().insert(name, value.to_str()?.parse()?);
+        }
+    }
 
     match tokio_tungstenite::connect_async(req).await {
         Ok((ws, _)) => Ok(ws),

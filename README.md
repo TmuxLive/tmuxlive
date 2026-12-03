@@ -55,7 +55,7 @@ curl -fsSL https://tmuxlive.github.io/tmuxlive/install.sh | sh -s -- server
    cria os secrets, o tap do Homebrew, o acesso ao AUR e ativa o Pages) e
    commite `keys/release-signing.pub` e `keys/packages.asc`.
 2. Atualize `version` no `Cargo.toml` da raiz e publique a tag:
-   `git tag v0.3.0 && git push origin v0.3.0`.
+   `git tag v0.4.0 && git push origin v0.4.0`.
 
 O workflow `Release` compila Linux (x86_64/ARM, estático), macOS e Windows,
 gera deb/rpm/Arch/MSI/Flatpak, publica a release com o `SHA256SUMS` assinado,
@@ -108,6 +108,48 @@ Isso é feito com `remain-on-exit on` e um hook `pane-died` no servidor tmux
 - **Túnel SSH** (mais simples, nada exposto):
   `ssh -N -L 7681:127.0.0.1:7681 usuario@vps` e use `http://127.0.0.1:7681` no cliente
 - **Proxy reverso com HTTPS**: veja `deploy/nginx.conf` e use `https://...` no cliente
+- **Cloudflare Tunnel** (HTTPS sem abrir portas na VPS): veja abaixo
+
+### Cloudflare Tunnel
+
+O `cloudflared` roda na VPS e abre uma conexão de saída para a Cloudflare, que
+publica `https://tmux.seudominio.com` e repassa as requisições (inclusive o
+WebSocket do terminal) para o `tmuxlive-server` em `127.0.0.1:7681`. Nenhuma
+porta fica aberta no firewall e o token só trafega dentro de TLS. Requer um
+domínio na Cloudflare.
+
+**Pelo painel** (Zero Trust → Networks → Tunnels → *Create a tunnel*, tipo
+Cloudflared): instale o conector com o comando que o painel mostra
+(`sudo cloudflared service install <token>`) e, em *Public Hostname*, aponte
+`tmux.seudominio.com` para o serviço `HTTP` → `127.0.0.1:7681`.
+
+**Pela linha de comando**: siga os comentários de `deploy/cloudflared/config.yml`.
+
+Depois, no cliente:
+
+```sh
+tmuxlive login https://tmux.seudominio.com
+```
+
+Mantenha o servidor em `127.0.0.1` (o padrão) e feche a porta 7681 no
+firewall: o acesso passa a ser só pelo túnel. O servidor manda um ping no
+WebSocket a cada 30 s, então terminais parados não caem pelo timeout de
+inatividade da Cloudflare (~100 s).
+
+**Cloudflare Access (opcional, recomendado):** para que só quem tem
+credencial chegue ao servidor, crie em Zero Trust → Access um *Service Token*
+e uma aplicação *Self-hosted* para `tmux.seudominio.com` com uma policy de
+ação **Service Auth** incluindo esse token. O cliente envia os headers
+`CF-Access-Client-Id`/`CF-Access-Client-Secret` em todas as requisições:
+
+```sh
+tmuxlive login --cf-access-client-id <id>.access https://tmux.seudominio.com
+# pede o token do TmuxLive e o Client Secret; os dois ficam no client.toml
+```
+
+Também valem `--cf-access-client-secret` ou as variáveis
+`TMUXLIVE_CF_ACCESS_CLIENT_ID`/`TMUXLIVE_CF_ACCESS_CLIENT_SECRET`. Um `login`
+sem essas opções apaga o service token salvo.
 
 ## Cliente (na sua máquina)
 

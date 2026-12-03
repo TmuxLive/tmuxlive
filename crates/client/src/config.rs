@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 pub struct Config {
     pub url: Option<String>,
     pub token: Option<String>,
+    /// Service token do Cloudflare Access (servidor atrás de um Cloudflare Tunnel com Access).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cf_access_client_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cf_access_client_secret: Option<String>,
     /// `false` desliga a verificação automática de atualizações.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_update: Option<bool>,

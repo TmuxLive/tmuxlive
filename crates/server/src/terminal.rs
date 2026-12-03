@@ -7,6 +7,10 @@
 //!   cliente -> servidor: mensagens binárias = bytes digitados;
 //!                        texto JSON `{"type":"resize","cols":N,"rows":N}`.
 //!   servidor -> cliente: mensagens binárias = saída do terminal.
+//!
+//! O servidor manda um ping a cada `KEEPALIVE`: proxies como o Cloudflare
+//! Tunnel encerram WebSockets sem tráfego por ~100 s, o que derrubaria um
+//! terminal parado.
 
 use std::io::{Read, Write};
 
@@ -16,6 +20,9 @@ use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use tmuxlive_proto::ClientMsg;
 
 use crate::tmux::Tmux;
+
+/// Intervalo entre pings no WebSocket (abaixo do timeout ocioso de proxies).
+const KEEPALIVE: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn size(cols: u16, rows: u16) -> PtySize {
     PtySize {
@@ -74,8 +81,12 @@ pub async fn bridge(socket: WebSocket, tmux: Tmux, session: u32, cols: u16, rows
     });
 
     let (mut ws_tx, mut ws_rx) = socket.split();
+    let mut keepalive = tokio::time::interval_at(tokio::time::Instant::now() + KEEPALIVE, KEEPALIVE);
     loop {
         tokio::select! {
+            _ = keepalive.tick() => {
+                if ws_tx.send(Message::Ping(Default::default())).await.is_err() { break; }
+            },
             out = out_rx.recv() => match out {
                 Some(data) => {
                     if ws_tx.send(Message::Binary(data.into())).await.is_err() { break; }

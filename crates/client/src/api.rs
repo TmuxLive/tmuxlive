@@ -6,15 +6,40 @@ use serde::{Serialize, de::DeserializeOwned};
 use tmuxlive_proto::*;
 use url::Url;
 
+/// Service token do Cloudflare Access, para servidores atrás de um Cloudflare
+/// Tunnel protegido por Access. Vai nos headers `CF-Access-Client-Id` e
+/// `CF-Access-Client-Secret` de toda requisição (HTTP e WebSocket).
+#[derive(Clone, Debug)]
+pub struct CfAccess {
+    pub client_id: String,
+    pub client_secret: String,
+}
+
+impl CfAccess {
+    pub const ID_HEADER: &str = "CF-Access-Client-Id";
+    pub const SECRET_HEADER: &str = "CF-Access-Client-Secret";
+
+    /// Pares (header, valor); o segredo vai marcado como sensível.
+    pub fn headers(&self) -> Result<Vec<(&'static str, reqwest::header::HeaderValue)>> {
+        let id =
+            reqwest::header::HeaderValue::from_str(self.client_id.trim()).context("CF Access client id inválido")?;
+        let mut secret = reqwest::header::HeaderValue::from_str(self.client_secret.trim())
+            .context("CF Access client secret inválido")?;
+        secret.set_sensitive(true);
+        Ok(vec![(Self::ID_HEADER, id), (Self::SECRET_HEADER, secret)])
+    }
+}
+
 #[derive(Clone)]
 pub struct Client {
     http: reqwest::Client,
     base: Url,
     token: String,
+    access: Option<CfAccess>,
 }
 
 impl Client {
-    pub fn new(base: &str, token: String) -> Result<Self> {
+    pub fn new(base: &str, token: String, access: Option<CfAccess>) -> Result<Self> {
         let mut base = Url::parse(base).with_context(|| format!("URL inválida: {base}"))?;
         if !matches!(base.scheme(), "http" | "https") {
             bail!("a URL deve começar com http:// ou https://");
@@ -22,16 +47,35 @@ impl Client {
         if !base.path().ends_with('/') {
             base.set_path(&format!("{}/", base.path()));
         }
+        let mut headers = reqwest::header::HeaderMap::new();
+        if let Some(a) = &access {
+            for (name, value) in a.headers()? {
+                headers.insert(name, value);
+            }
+        }
         let http = reqwest::Client::builder()
             .user_agent(concat!("tmuxlive/", env!("CARGO_PKG_VERSION")))
+            .default_headers(headers)
+            // o servidor nunca redireciona; um redirect é o login do Cloudflare
+            // Access, e segui-lo levaria o token e o segredo a outro host
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(std::time::Duration::from_secs(10))
             .timeout(std::time::Duration::from_secs(30))
             .build()?;
-        Ok(Self { http, base, token })
+        Ok(Self {
+            http,
+            base,
+            token,
+            access,
+        })
     }
 
     pub fn token(&self) -> &str {
         &self.token
+    }
+
+    pub fn access(&self) -> Option<&CfAccess> {
+        self.access.as_ref()
     }
 
     fn url(&self, path: &str) -> Result<Url> {
@@ -55,6 +99,20 @@ impl Client {
         let status = res.status();
         if status.is_success() {
             return Ok(res);
+        }
+        if status.is_redirection() && is_access_login(&res) {
+            if self.access.is_some() {
+                bail!(
+                    "o Cloudflare Access recusou o service token (verifique o id, o segredo e a policy Service Auth)"
+                );
+            }
+            bail!(
+                "o servidor está protegido pelo Cloudflare Access: informe um service token \
+                 (`tmuxlive login --cf-access-client-id <id> <url>` ou TMUXLIVE_CF_ACCESS_CLIENT_ID/SECRET)"
+            );
+        }
+        if status == StatusCode::FORBIDDEN && self.access.is_some() && res.headers().contains_key("cf-ray") {
+            bail!("o Cloudflare Access recusou o service token (verifique o id, o segredo e a policy Service Auth)");
         }
         let msg = res
             .json::<ErrorBody>()
@@ -187,13 +245,27 @@ impl Client {
     }
 }
 
+/// O Access responde a quem não tem credencial válida com um redirect para a
+/// página de login (`<time>.cloudflareaccess.com` ou `/cdn-cgi/access/...`).
+fn is_access_login(res: &reqwest::Response) -> bool {
+    let Some(loc) = res
+        .headers()
+        .get(reqwest::header::LOCATION)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return false;
+    };
+    let Ok(url) = res.url().join(loc) else { return false };
+    url.host_str().is_some_and(|h| h.ends_with(".cloudflareaccess.com")) || url.path().starts_with("/cdn-cgi/access/")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn urls() {
-        let c = Client::new("https://vps.exemplo.com/tmux", "t".into()).unwrap();
+        let c = Client::new("https://vps.exemplo.com/tmux", "t".into(), None).unwrap();
         assert_eq!(
             c.url("api/tree").unwrap().as_str(),
             "https://vps.exemplo.com/tmux/api/tree"
@@ -202,7 +274,7 @@ mod tests {
             c.attach_url(3, 80, 24).unwrap().as_str(),
             "wss://vps.exemplo.com/tmux/ws/attach/3?cols=80&rows=24"
         );
-        let c = Client::new("http://127.0.0.1:7681", "t".into()).unwrap();
+        let c = Client::new("http://127.0.0.1:7681", "t".into(), None).unwrap();
         assert!(
             c.attach_url(0, 1, 1)
                 .unwrap()
@@ -210,7 +282,21 @@ mod tests {
                 .starts_with("ws://127.0.0.1:7681/ws/")
         );
         assert!(c.is_secure());
-        assert!(!Client::new("http://1.2.3.4", "t".into()).unwrap().is_secure());
-        assert!(Client::new("ftp://x", "t".into()).is_err());
+        assert!(!Client::new("http://1.2.3.4", "t".into(), None).unwrap().is_secure());
+        assert!(Client::new("ftp://x", "t".into(), None).is_err());
+    }
+
+    #[test]
+    fn access_headers() {
+        let a = CfAccess {
+            client_id: "abc.access".into(),
+            client_secret: " s3cr3t\n".into(),
+        };
+        let h = a.headers().unwrap();
+        assert_eq!(h[0].0, "CF-Access-Client-Id");
+        assert_eq!(h[0].1, "abc.access");
+        assert_eq!(h[1].1, "s3cr3t");
+        assert!(h[1].1.is_sensitive());
+        assert!(Client::new("https://tmux.exemplo.com", "t".into(), Some(a)).is_ok());
     }
 }

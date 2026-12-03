@@ -9,7 +9,10 @@ use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
 use tmuxlive_proto::{Keys, NewSession, NewWindow, Split, TreeSession};
 
-use crate::{api::Client, attach::Ended};
+use crate::{
+    api::{CfAccess, Client},
+    attach::Ended,
+};
 
 /// Cliente TmuxLive: gerencie o tmux da sua VPS pelo terminal.
 ///
@@ -25,13 +28,29 @@ struct Cli {
     #[arg(long, global = true, env = "TMUXLIVE_TOKEN", hide_env_values = true)]
     token: Option<String>,
 
+    /// Client ID do service token do Cloudflare Access (servidor atrás de um
+    /// Cloudflare Tunnel protegido por Access). Padrão: o salvo por `login`.
+    #[arg(long, global = true, env = "TMUXLIVE_CF_ACCESS_CLIENT_ID")]
+    cf_access_client_id: Option<String>,
+
+    /// Client Secret do service token do Cloudflare Access. Em `login`, é
+    /// pedido no terminal se só o Client ID for informado.
+    #[arg(
+        long,
+        global = true,
+        env = "TMUXLIVE_CF_ACCESS_CLIENT_SECRET",
+        hide_env_values = true
+    )]
+    cf_access_client_secret: Option<String>,
+
     #[command(subcommand)]
     cmd: Option<Cmd>,
 }
 
 #[derive(Subcommand, Debug)]
 enum Cmd {
-    /// Salva URL e token em ~/.config/tmuxlive/client.toml (após testar a conexão).
+    /// Salva URL e token (e o service token do Cloudflare Access, se dado) em
+    /// client.toml, após testar a conexão.
     Login {
         /// URL do servidor.
         server: String,
@@ -153,7 +172,22 @@ fn make_client(cli: &Cli) -> Result<(Client, String)> {
         .clone()
         .or(cfg.token)
         .context("token não configurado: rode `tmuxlive login <url>` ou use --token")?;
-    Ok((Client::new(&url, token)?, url))
+    let access = cf_access(
+        cli.cf_access_client_id.clone().or(cfg.cf_access_client_id),
+        cli.cf_access_client_secret.clone().or(cfg.cf_access_client_secret),
+    )?;
+    Ok((Client::new(&url, token, access)?, url))
+}
+
+fn cf_access(id: Option<String>, secret: Option<String>) -> Result<Option<CfAccess>> {
+    match (id, secret) {
+        (None, None) => Ok(None),
+        (Some(client_id), Some(client_secret)) => Ok(Some(CfAccess {
+            client_id,
+            client_secret,
+        })),
+        _ => bail!("o service token do Cloudflare Access precisa do Client ID e do Client Secret"),
+    }
 }
 
 fn print_tree(tree: &[TreeSession]) {
@@ -202,11 +236,19 @@ async fn login(cli: &Cli, server: String) -> Result<()> {
         None => rpassword::prompt_password("Token: ")?,
     };
     let token = token.trim().to_string();
-    let client = Client::new(&server, token.clone())?;
+    let secret = match (&cli.cf_access_client_id, &cli.cf_access_client_secret) {
+        (Some(_), None) => Some(rpassword::prompt_password("Cloudflare Access Client Secret: ")?),
+        (_, s) => s.clone(),
+    };
+    let access = cf_access(cli.cf_access_client_id.clone(), secret)?;
+    let client = Client::new(&server, token.clone(), access.clone())?;
     let info = client.info().await.context("não foi possível validar o token")?;
     let mut cfg = config::load().unwrap_or_default();
     cfg.url = Some(server.clone());
     cfg.token = Some(token);
+    // o service token vale só para este servidor: sem as opções, limpa o anterior
+    cfg.cf_access_client_id = access.as_ref().map(|a| a.client_id.trim().to_string());
+    cfg.cf_access_client_secret = access.map(|a| a.client_secret.trim().to_string());
     let path = config::save(&cfg)?;
     println!("conectado a {server} ({}, servidor v{})", info.tmux, info.server);
     println!("configuração salva em {}", path.display());

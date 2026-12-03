@@ -17,7 +17,7 @@ struct Args {
     #[command(subcommand)]
     cmd: Option<Cmd>,
 
-    /// Endereço de escuta. Mantenha em 127.0.0.1 e exponha via proxy reverso com TLS ou túnel SSH.
+    /// Endereço de escuta. Mantenha em 127.0.0.1 e exponha via Cloudflare Tunnel, proxy reverso com TLS ou túnel SSH.
     #[arg(long, env = "TMUXLIVE_BIND", default_value = "127.0.0.1:7681")]
     bind: SocketAddr,
 

@@ -89,7 +89,7 @@ tab-close-tooltip = Fechar aba (a sessão continua rodando no servidor)
 
 tab-connecting = Conectando a { $server } · { $session }…
 tab-lost = Conexão perdida. A sessão continua rodando no servidor.
-tab-reconnecting-in = Reconectando em { $secs } s…
+tab-reconnecting-in = Nova tentativa em { $secs } s.
 tab-reconnecting-now = Reconectando…
 button-reconnect-now = Reconectar agora
 copied = Seleção copiada
@@ -261,3 +261,8 @@ help-key-rename = Renomear a sessão da aba
 help-key-zoom = Ampliar ou restaurar o painel
 help-key-send = Enviar um comando ao painel
 help-key-rail = Ir para a lista de servidores (Tab percorre, Enter abre)
+
+button-reopen = Reabrir
+field-session-name = Nome (opcional; sem nome, vira "{ $name }")
+save-http-needs-ack = Marque a confirmação acima para salvar uma conexão sem HTTPS.
+server-reconnecting-retry = Reconectando · nova tentativa em { $secs } s

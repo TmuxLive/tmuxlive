@@ -89,7 +89,7 @@ tab-close-tooltip = Close tab (the session keeps running on the server)
 
 tab-connecting = Connecting to { $server } · { $session }…
 tab-lost = Connection lost. The session is still running on the server.
-tab-reconnecting-in = Reconnecting in { $secs } s…
+tab-reconnecting-in = Retrying in { $secs } s.
 tab-reconnecting-now = Reconnecting…
 button-reconnect-now = Reconnect now
 copied = Selection copied
@@ -261,3 +261,8 @@ help-key-rename = Rename the tab's session
 help-key-zoom = Zoom or restore the pane
 help-key-send = Send a command to the pane
 help-key-rail = Go to the server list (Tab moves, Enter opens)
+
+button-reopen = Reopen
+field-session-name = Name (optional; left empty, it becomes "{ $name }")
+save-http-needs-ack = Tick the confirmation above to save a connection without HTTPS.
+server-reconnecting-retry = Reconnecting · retrying in { $secs } s

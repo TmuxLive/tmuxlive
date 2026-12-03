@@ -157,6 +157,8 @@ enum Dialog {
         focus: bool,
         /// Confirmação explícita para salvar um servidor sem HTTPS.
         ack_http: bool,
+        /// URL salva (editando): a confirmação já dada vale enquanto ela não mudar.
+        orig_url: String,
     },
     Input {
         server: String,
@@ -187,6 +189,8 @@ struct Notice {
     detail: Option<String>,
     error: bool,
     at: Instant,
+    /// Aba fechada que pode ser reaberta pelo próprio aviso.
+    reopen: Option<(String, u32)>,
 }
 
 pub struct DesktopApp {
@@ -288,6 +292,7 @@ impl DesktopApp {
             detail: None,
             error: false,
             at: Instant::now(),
+            reopen: None,
         });
     }
 
@@ -297,6 +302,7 @@ impl DesktopApp {
             detail,
             error: true,
             at: Instant::now(),
+            reopen: None,
         });
     }
 
@@ -729,6 +735,9 @@ impl DesktopApp {
         if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
             let tab = self.tabs.remove(i); // descartar o Live fecha a conexão; a sessão continua
             self.ok(t!("tab-closed", session = &tab.name, server = &tab.server));
+            if let Some(n) = &mut self.notice {
+                n.reopen = Some((tab.server.clone(), tab.sid));
+            }
             self.fix_active(i);
             self.focus_terminal = true;
         }
@@ -787,12 +796,17 @@ impl DesktopApp {
             return self.remove_server(server);
         }
         let Some(c) = self.client(server) else { return };
+        let text = if text.is_empty() && matches!(action, Action::NewSession) {
+            self.next_session_name(server)
+        } else {
+            text
+        };
         let opt = (!text.is_empty()).then(|| text.clone());
         let server_s = server.to_string();
         if text.is_empty()
             && matches!(
                 action,
-                Action::NewSession | Action::RenameSession(_) | Action::RenameWindow(_) | Action::SendCommand(_)
+                Action::RenameSession(_) | Action::RenameWindow(_) | Action::SendCommand(_)
             )
         {
             return self.fail(t!("toast-empty-text"), None);
@@ -922,14 +936,24 @@ impl DesktopApp {
     }
 
     fn ask_new_session(&mut self, server: &str) {
+        let suggested = self.next_session_name(server);
         self.ask(
             server,
             t!("prompt-new-session", server = server),
-            t!("field-name"),
+            t!("field-session-name", name = &suggested),
             t!("button-create-session"),
             "",
             Action::NewSession,
         );
+    }
+
+    /// Nome que o tmux daria: o menor número que ainda não é nome de sessão.
+    fn next_session_name(&self, server: &str) -> String {
+        let taken: HashSet<String> = self
+            .view(server)
+            .map(|v| v.tree.iter().map(|s| s.session.name.clone()).collect())
+            .unwrap_or_default();
+        (0..).map(|n: u32| n.to_string()).find(|n| !taken.contains(n)).unwrap()
     }
 
     fn ask(&mut self, server: &str, title: String, label: String, button: String, value: &str, action: Action) {
@@ -964,7 +988,8 @@ impl DesktopApp {
                 error: None,
                 reveal: false,
                 focus: true,
-                ack_http: false,
+                ack_http: is_exposed(&v.server.url),
+                orig_url: v.server.url.clone(),
             });
         }
     }
@@ -1174,10 +1199,6 @@ impl DesktopApp {
             ui.label(RichText::new(t!("sidebar-title")).strong().color(TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let add = theme::icon_button(ui, Icon::Plus, t!("server-add-tooltip"));
-                // Ctrl+Shift+E: o foco vai para o trilho; Tab percorre, Enter ativa
-                if std::mem::take(&mut self.focus_rail) {
-                    add.request_focus();
-                }
                 if add.clicked() {
                     todo.push(Box::new(|a| a.dialog = Some(new_server_dialog())));
                 }
@@ -1196,6 +1217,8 @@ impl DesktopApp {
         let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid)).collect();
         let filter = self.filter.trim().to_lowercase();
 
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(rail_ids_key(), Vec::<egui::Id>::new()));
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             if self.servers.is_empty() && self.config_error.is_none() {
                 ui.label(RichText::new(t!("sidebar-empty")).color(MUTED));
@@ -1214,6 +1237,16 @@ impl DesktopApp {
                 ui.add_space(6.0);
             }
         });
+        // Ctrl+Shift+E: o foco vai para a primeira linha do trilho; ↑↓ andam, Enter abre
+        if std::mem::take(&mut self.focus_rail) {
+            let first = ui
+                .ctx()
+                .data(|d| d.get_temp::<Vec<egui::Id>>(rail_ids_key()))
+                .and_then(|v| v.first().copied());
+            if let Some(id) = first {
+                ui.ctx().memory_mut(|m| m.request_focus(id));
+            }
+        }
         for f in todo {
             f(self);
         }
@@ -1243,7 +1276,13 @@ impl DesktopApp {
         todo: &mut Todo,
     ) {
         let name = v.server.name.clone();
-        let link = v.link();
+        // com aba reconectando, o servidor mostra o mesmo estado da aba
+        let reconnecting = !v.online()
+            && self
+                .tabs
+                .iter()
+                .any(|t| t.server == name && matches!(t.state, TabState::Reconnecting { .. }));
+        let link = if reconnecting { Link::Reconnecting } else { v.link() };
         let id = ui.make_persistent_id(("srv", &name));
         let state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
         let is_default = self.cfg.default.as_deref() == Some(name.as_str());
@@ -1260,6 +1299,7 @@ impl DesktopApp {
                 let r = ui
                     .add(egui::Label::new(label).truncate().sense(egui::Sense::click()))
                     .on_hover_text(server_tooltip(v));
+                rail_item(ui, &r);
                 r.context_menu(|ui| self.server_menu(ui, &name, v.online(), todo));
                 if is_default {
                     ui.label(RichText::new(t!("server-default-mark")).small().color(FAINT))
@@ -1283,6 +1323,21 @@ impl DesktopApp {
             })
             .body(|ui| {
                 match &v.conn {
+                    Conn::Offline(e) if reconnecting => {
+                        // só a linha da contagem; a causa fica na faixa da aba e na dica
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(t!("server-reconnecting-retry", secs = self.server_retry_in(v)))
+                                    .small()
+                                    .color(MUTED),
+                            )
+                            .on_hover_text(format!("{}\n\n{}", e.summary, e.detail));
+                            let n = name.clone();
+                            if theme::icon_button(ui, Icon::Retry, t!("server-retry")).clicked() {
+                                todo.push(Box::new(move |a| a.connect(&n)));
+                            }
+                        });
+                    }
                     Conn::Offline(e) => {
                         ui.horizontal(|ui| {
                             ui.label(
@@ -1405,6 +1460,7 @@ impl DesktopApp {
                     RichText::new(&s.session.name).color(MUTED)
                 };
                 let r = ui.selectable_label(active, label).on_hover_text(&tip);
+                rail_item(ui, &r);
                 let srv = server.to_string();
                 if r.clicked() {
                     todo.push(Box::new(move |a| a.open(&srv, sid, None, None)));
@@ -1427,6 +1483,7 @@ impl DesktopApp {
                         let text = RichText::new(label).color(if w.window.active { TEXT } else { MUTED });
                         let tip = w.pane_list.first().map(|p| p.current_path.clone()).unwrap_or_default();
                         let r = ui.selectable_label(false, text).on_hover_text(tip);
+                        rail_item(ui, &r);
                         let srv = server.to_string();
                         if r.clicked() {
                             todo.push(Box::new(move |a| a.open(&srv, sid, Some(wid), None)));
@@ -1456,6 +1513,7 @@ impl DesktopApp {
                                     let r = ui
                                         .selectable_label(false, text)
                                         .on_hover_text(format!("{}  ·  {}×{}", p.current_path, p.width, p.height));
+                                    rail_item(ui, &r);
                                     let srv = server.to_string();
                                     if r.clicked() {
                                         todo.push(Box::new(move |a| a.open(&srv, sid, Some(wid), Some(pid))));
@@ -1478,6 +1536,9 @@ impl DesktopApp {
     }
 
     fn session_menu(&self, ui: &mut egui::Ui, server: &str, s: &TreeSession, todo: &mut Todo) {
+        let hints = self
+            .active_tab()
+            .is_some_and(|t| t.server == server && t.sid == s.session.id);
         let sid = s.session.id;
         let name = s.session.name.clone();
         let srv = server.to_string();
@@ -1486,7 +1547,7 @@ impl DesktopApp {
         }
         let srv = server.to_string();
         if ui
-            .add(egui::Button::new(t!("menu-new-window")).shortcut_text(shortcut("N")))
+            .add(egui::Button::new(t!("menu-new-window")).shortcut_text(hint(hints, "N")))
             .clicked()
         {
             todo.push(Box::new(move |a| {
@@ -1508,7 +1569,7 @@ impl DesktopApp {
         }
         let (srv, n) = (server.to_string(), name.clone());
         if ui
-            .add(egui::Button::new(t!("menu-rename")).shortcut_text(shortcut("R")))
+            .add(egui::Button::new(t!("menu-rename")).shortcut_text(hint(hints, "R")))
             .clicked()
         {
             todo.push(Box::new(move |a| {
@@ -1626,30 +1687,31 @@ impl DesktopApp {
     /// Ações sobre um painel (o próprio ou o ativo da janela/sessão), com os
     /// atalhos que agem sobre o painel ativo da aba atual.
     fn pane_actions(&self, ui: &mut egui::Ui, server: &str, pid: u32, cmd: &str, todo: &mut Todo) {
+        let hints = self.active_pane_target().is_some_and(|t| t.2 == pid);
         let srv = server.to_string();
         if ui
-            .add(egui::Button::new(t!("menu-split-vertical")).shortcut_text(shortcut("S")))
+            .add(egui::Button::new(t!("menu-split-vertical")).shortcut_text(hint(hints, "S")))
             .clicked()
         {
             todo.push(Box::new(move |a| a.split(&srv, pid, false)));
         }
         let srv = server.to_string();
         if ui
-            .add(egui::Button::new(t!("menu-split-horizontal")).shortcut_text(shortcut("D")))
+            .add(egui::Button::new(t!("menu-split-horizontal")).shortcut_text(hint(hints, "D")))
             .clicked()
         {
             todo.push(Box::new(move |a| a.split(&srv, pid, true)));
         }
         let srv = server.to_string();
         if ui
-            .add(egui::Button::new(t!("menu-zoom")).shortcut_text(shortcut("Z")))
+            .add(egui::Button::new(t!("menu-zoom")).shortcut_text(hint(hints, "Z")))
             .clicked()
         {
             todo.push(Box::new(move |a| a.zoom(&srv, pid)));
         }
         let (srv, c) = (server.to_string(), cmd.to_string());
         if ui
-            .add(egui::Button::new(t!("menu-send-command")).shortcut_text(shortcut("K")))
+            .add(egui::Button::new(t!("menu-send-command")).shortcut_text(hint(hints, "K")))
             .clicked()
         {
             todo.push(Box::new(move |a| {
@@ -1758,11 +1820,10 @@ impl DesktopApp {
             return;
         };
 
-        // faixa presa à borda de cima enquanto conecta ou reconecta: empurra o
-        // terminal para baixo em vez de cobrir o último quadro
+        // faixa da queda: presa ao topo do terminal, por cima do quadro
+        // esmaecido, sem mover nada (as linhas finais continuam visíveis)
         let tab = &self.tabs[i];
         let tab_id = tab.id;
-        let mut retry = false;
         let banner = match &tab.state {
             TabState::Live => None,
             TabState::Connecting => Some((t!("tab-connecting", server = &tab.server, session = &tab.name), None)),
@@ -1776,43 +1837,12 @@ impl DesktopApp {
                 Some((format!("{} {line}", t!("tab-lost")), Some(reason.clone())))
             }
         };
-        if let Some((text, reason)) = banner {
-            let link = self.tab_link(&self.tabs[i]);
-            egui::Frame::new()
-                .fill(theme::SURFACE)
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
-                .corner_radius(egui::CornerRadius::same(5))
-                .inner_margin(egui::Margin::symmetric(12, 8))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        theme::glyph_slot(ui, link);
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new(text).color(TEXT));
-                            if let Some(r) = reason.filter(|r| !r.is_empty()) {
-                                ui.label(RichText::new(r).small().color(FAINT));
-                            }
-                            if link == Link::Reconnecting {
-                                ui.label(RichText::new(t!("tab-typing-paused")).small().color(FAINT));
-                            }
-                        });
-                        if link == Link::Reconnecting {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                retry = ui.button(t!("button-reconnect-now")).clicked();
-                            });
-                        }
-                    });
-                });
-            ui.add_space(4.0);
-        }
-        if retry {
-            self.reconnect_now(tab_id);
-        }
 
         // o pedido de foco vale até o terminal recebê-lo (inclusive enquanto conecta)
         let focus = self.focus_terminal && self.dialog.is_none() && !self.help_open;
         let font = self.font.clone();
         let link = self.tab_link(&self.tabs[i]);
+        let term_rect = ui.available_rect_before_wrap();
         let tab = &mut self.tabs[i];
         let interactive = matches!(tab.state, TabState::Live);
         let out = term::show(ui, &mut tab.live, &mut tab.sel, &font, focus, link, interactive);
@@ -1826,6 +1856,45 @@ impl DesktopApp {
         }
         if out.scroll != 0 {
             self.scroll(&server, sid, out.scroll);
+        }
+
+        let mut retry = false;
+        if let Some((text, reason)) = banner {
+            egui::Area::new(egui::Id::unique(("banner", tab_id)))
+                .fixed_pos(term_rect.left_top() + egui::vec2(10.0, 10.0))
+                .order(egui::Order::Foreground)
+                .interactable(true)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::new()
+                        .fill(theme::SURFACE)
+                        .stroke(egui::Stroke::new(1.0, theme::EDGE))
+                        .corner_radius(egui::CornerRadius::same(5))
+                        .inner_margin(egui::Margin::symmetric(12, 8))
+                        .shadow(ui.visuals().popup_shadow)
+                        .show(ui, |ui| {
+                            ui.set_width(term_rect.width() - 44.0);
+                            ui.horizontal(|ui| {
+                                theme::glyph_slot(ui, link);
+                                ui.vertical(|ui| {
+                                    ui.label(RichText::new(text).color(TEXT));
+                                    if let Some(r) = reason.filter(|r| !r.is_empty()) {
+                                        ui.label(RichText::new(r).small().color(FAINT));
+                                    }
+                                    if link == Link::Reconnecting {
+                                        ui.label(RichText::new(t!("tab-typing-paused")).small().color(FAINT));
+                                    }
+                                });
+                                if link == Link::Reconnecting {
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        retry = ui.button(t!("button-reconnect-now")).clicked();
+                                    });
+                                }
+                            });
+                        });
+                });
+        }
+        if retry {
+            self.reconnect_now(tab_id);
         }
     }
 
@@ -1968,6 +2037,7 @@ impl DesktopApp {
                         reveal,
                         focus,
                         ack_http,
+                        orig_url,
                     } => {
                         ui.heading(if editing.is_some() {
                             t!("dialog-edit-server")
@@ -1990,6 +2060,11 @@ impl DesktopApp {
                                 theme::glyph_slot(ui, Link::Exposed);
                                 ui.label(RichText::new(t!("warn-http")).small().color(theme::EXPOSED));
                             });
+                            // a URL mudou: a confirmação dada para a antiga não vale para a nova
+                            if !orig_url.is_empty() && form.url.trim() != orig_url.trim() && *ack_http {
+                                *orig_url = String::new();
+                                *ack_http = false;
+                            }
                             ui.checkbox(ack_http, RichText::new(t!("warn-http-ack")).small());
                         } else {
                             *ack_http = false;
@@ -2063,7 +2138,13 @@ impl DesktopApp {
                             } else {
                                 t!("button-test-save")
                             };
-                            if theme::primary_button(ui, can, label).clicked() || (can && enter) {
+                            let save = theme::primary_button(ui, can, label);
+                            let save = if exposed && !*ack_http {
+                                save.on_disabled_hover_text(t!("save-http-needs-ack"))
+                            } else {
+                                save
+                            };
+                            if save.clicked() || (can && enter) {
                                 test = true;
                             }
                             if error.as_ref().is_some_and(|e| e.kind.is_network())
@@ -2094,7 +2175,7 @@ impl DesktopApp {
                         action,
                         ..
                     } => {
-                        let required = !matches!(action, Action::NewWindow(_));
+                        let required = !matches!(action, Action::NewWindow(_) | Action::NewSession);
                         ui.heading(title.as_str());
                         ui.add_space(10.0);
                         ui.label(label.as_str());
@@ -2373,10 +2454,11 @@ impl DesktopApp {
                 let online = self.servers.iter().filter(|v| v.online()).count();
                 ui.label(RichText::new(t!("status-servers", online = online, total = self.servers.len())).color(MUTED));
             }
-            let notice_live = self
-                .notice
-                .as_ref()
-                .is_some_and(|n| n.error || n.at.elapsed() < NOTICE_OK);
+            // avisos com "Reabrir" ficam o dobro do tempo
+            let notice_live = self.notice.as_ref().is_some_and(|n| {
+                n.error || n.at.elapsed() < if n.reopen.is_some() { NOTICE_OK * 2 } else { NOTICE_OK }
+            });
+            let mut reopen = None;
             if let Some(n) = self.notice.as_ref().filter(|_| notice_live) {
                 ui.separator();
                 let color = if n.error { theme::DOWN } else { theme::LINK };
@@ -2387,6 +2469,15 @@ impl DesktopApp {
                 if n.error && theme::icon_button(ui, Icon::Close, t!("dismiss")).clicked() {
                     dismiss = true;
                 }
+                if let Some(r) = &n.reopen
+                    && ui.small_button(t!("button-reopen")).clicked()
+                {
+                    reopen = Some(r.clone());
+                }
+            }
+            if let Some((server, sid)) = reopen {
+                self.notice = None;
+                self.open(&server, sid, None, None);
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2472,6 +2563,32 @@ fn new_server_dialog() -> Dialog {
         reveal: false,
         focus: true,
         ack_http: false,
+        orig_url: String::new(),
+    }
+}
+
+/// Texto de atalho num menu, só onde o atalho vale (a aba ativa).
+fn hint(on: bool, key: &str) -> String {
+    if on { shortcut(key) } else { String::new() }
+}
+
+fn rail_ids_key() -> egui::Id {
+    egui::Id::unique("tmuxlive-rail-ids")
+}
+
+/// Registra uma linha do trilho (Ctrl+Shift+E foca a primeira; as setas do
+/// egui andam entre elas) e desenha um
+/// contorno de foco próprio (diferente da pílula de seleção).
+fn rail_item(ui: &egui::Ui, r: &egui::Response) {
+    ui.ctx()
+        .data_mut(|d| d.get_temp_mut_or_default::<Vec<egui::Id>>(rail_ids_key()).push(r.id));
+    if r.has_focus() {
+        ui.painter().rect_stroke(
+            r.rect.expand(1.0),
+            egui::CornerRadius::same(5),
+            egui::Stroke::new(1.5, TEXT),
+            egui::StrokeKind::Outside,
+        );
     }
 }
 

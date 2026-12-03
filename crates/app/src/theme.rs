@@ -27,6 +27,8 @@ pub const BORDER: Color32 = rgb(0x36, 0x3f, 0x4c);
 /// Contorno de controles e da aba ativa: 3:1 sobre o trilho e o campo.
 pub const EDGE: Color32 = rgb(0x64, 0x6e, 0x7d);
 pub const FOCUS: Color32 = rgb(0x55, 0x66, 0x7c);
+/// Véu atrás de diálogos e da ajuda.
+pub const SCRIM: Color32 = Color32::from_black_alpha(150);
 
 pub const TEXT: Color32 = rgb(0xdf, 0xe4, 0xea);
 /// Texto secundário: 7:1 sobre o trilho.

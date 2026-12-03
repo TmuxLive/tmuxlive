@@ -26,7 +26,7 @@ session-windows = { $windows ->
         [one] 1 janela
        *[other] { $windows } janelas
     }
-pane-label = Painel { $index } · { $command } · { $dir } · { $size }
+pane-label = Painel { $index } · { $command }
 menu-more = Mais ações
 
 ## Menus
@@ -271,3 +271,6 @@ link-exposed-short = Sem HTTPS
 help-group-sessions = Sessões e abas
 help-group-panes = Painéis e janelas
 help-group-view = Texto e ajuda
+menu-go-tab = Ir para a aba
+error-detail-toggle = Clique para ver a mensagem técnica
+error-technical = Mensagem técnica: { $detail }

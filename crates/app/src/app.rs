@@ -1193,6 +1193,9 @@ impl DesktopApp {
     // ---------- Trilho lateral ----------
 
     fn draw_sidebar(&mut self, ui: &mut egui::Ui) {
+        if self.dialog.is_some() || self.help_open {
+            ui.disable();
+        }
         let mut todo: Todo = Vec::new();
         ui.add_space(10.0);
         ui.horizontal(|ui| {
@@ -1331,7 +1334,7 @@ impl DesktopApp {
                                     .small()
                                     .color(MUTED),
                             )
-                            .on_hover_text(format!("{}\n\n{}", e.summary, e.detail));
+                            .on_hover_text(&e.summary);
                             let n = name.clone();
                             if theme::icon_button(ui, Icon::Retry, t!("server-retry")).clicked() {
                                 todo.push(Box::new(move |a| a.connect(&n)));
@@ -1350,9 +1353,30 @@ impl DesktopApp {
                                 todo.push(Box::new(move |a| a.connect(&n)));
                             }
                         });
-                        // a causa provável na própria linha; a cadeia técnica na dica
-                        ui.add(egui::Label::new(RichText::new(&e.summary).small().color(FAINT)).truncate())
-                            .on_hover_text(&e.detail);
+                        // a causa provável, inteira; a mensagem técnica só com um clique
+                        let key = ui.scope_id().with("err-detail");
+                        let shown = ui.data(|d| d.get_temp::<bool>(key).unwrap_or(false));
+                        let r = ui
+                            .add(
+                                egui::Label::new(RichText::new(&e.summary).small().color(FAINT))
+                                    .wrap()
+                                    .sense(egui::Sense::click()),
+                            )
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .on_hover_text(t!("error-detail-toggle"));
+                        if r.clicked() {
+                            ui.data_mut(|d| d.insert_temp(key, !shown));
+                        }
+                        if shown && e.detail != e.summary {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(t!("error-technical", detail = &e.detail))
+                                        .small()
+                                        .color(FAINT),
+                                )
+                                .wrap(),
+                            );
+                        }
                         if needs_edit(e) {
                             let n = name.clone();
                             if ui
@@ -1510,13 +1534,7 @@ impl DesktopApp {
                             let pid = p.id;
                             ui.indent(("pane", pid), |ui| {
                                 ui.horizontal(|ui| {
-                                    let label = t!(
-                                        "pane-label",
-                                        index = p.index + 1,
-                                        command = &p.current_command,
-                                        dir = dir_name(&p.current_path),
-                                        size = format!("{}×{}", p.width, p.height)
-                                    );
+                                    let label = t!("pane-label", index = p.index + 1, command = &p.current_command);
                                     let text = RichText::new(label).small().color(if p.active && active {
                                         TEXT
                                     } else {
@@ -1554,7 +1572,11 @@ impl DesktopApp {
         let sid = s.session.id;
         let name = s.session.name.clone();
         let srv = server.to_string();
-        if ui.button(t!("menu-open")).clicked() {
+        let has_tab = self.tabs.iter().any(|t| t.server == server && t.sid == sid);
+        if ui
+            .button(if has_tab { t!("menu-go-tab") } else { t!("menu-open") })
+            .clicked()
+        {
             todo.push(Box::new(move |a| a.open(&srv, sid, None, None)));
         }
         let srv = server.to_string();
@@ -1755,9 +1777,9 @@ impl DesktopApp {
                     } else {
                         t.name.clone()
                     };
-                    // aba ativa: fundo e contorno (o contorno dá o contraste de 3:1)
+                    // aba ativa: fundo e contorno (o contorno dá 3:1 contra a tira e o próprio fundo)
                     let stroke = if sel {
-                        egui::Stroke::new(1.0, theme::EDGE)
+                        egui::Stroke::new(1.0, theme::MUTED)
                     } else {
                         egui::Stroke::NONE
                     };
@@ -1967,21 +1989,29 @@ impl DesktopApp {
             let mut any = false;
             egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                 for v in &self.servers {
-                    if matches!(v.conn, Conn::Connecting) {
-                        continue;
-                    }
                     // agrupado por servidor; fora do ar continua listado, esmaecido
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 22.0), egui::Sense::hover());
                         theme::link_glyph(ui.painter(), r, v.link(), time);
-                        ui.label(RichText::new(&v.server.name).strong().color(TEXT));
-                        if let Conn::Offline(e) = &v.conn {
-                            ui.label(
-                                RichText::new(t!("server-down-retry", secs = self.server_retry_in(v)))
-                                    .small()
-                                    .color(theme::DOWN),
-                            )
-                            .on_hover_text(&e.summary);
+                        let up = v.online();
+                        ui.label(
+                            RichText::new(&v.server.name)
+                                .strong()
+                                .color(if up { TEXT } else { MUTED }),
+                        );
+                        match &v.conn {
+                            Conn::Offline(e) => {
+                                ui.label(
+                                    RichText::new(t!("server-down-retry", secs = self.server_retry_in(v)))
+                                        .small()
+                                        .color(MUTED),
+                                )
+                                .on_hover_text(&e.summary);
+                            }
+                            Conn::Connecting => {
+                                ui.label(RichText::new(t!("server-connecting")).small().color(MUTED));
+                            }
+                            Conn::Online => {}
                         }
                     });
                     if v.tree.is_empty() {
@@ -2045,6 +2075,7 @@ impl DesktopApp {
 
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22));
         egui::Modal::new(egui::Id::unique("tmuxlive-dialog"))
+            .backdrop_color(theme::SCRIM)
             .frame(frame)
             .show(ctx, |ui| {
                 ui.set_width(460.0);
@@ -2074,7 +2105,11 @@ impl DesktopApp {
                         if std::mem::take(focus) {
                             url.request_focus();
                         }
-                        let exposed = is_exposed(&form.url);
+                        let url_problem = url_problem(&form.url);
+                        if let Some(p) = &url_problem {
+                            ui.label(RichText::new(p).small().color(theme::DOWN));
+                        }
+                        let exposed = url_problem.is_none() && is_exposed(&form.url);
                         if exposed {
                             ui.horizontal_wrapped(|ui| {
                                 theme::glyph_slot(ui, Link::Exposed);
@@ -2152,7 +2187,7 @@ impl DesktopApp {
                         ui.add_space(12.0);
                         ui.horizontal(|ui| {
                             let filled = !form.url.trim().is_empty() && !form.token.trim().is_empty();
-                            let can = !*busy && filled && (!exposed || *ack_http);
+                            let can = !*busy && filled && url_problem.is_none() && (!exposed || *ack_http);
                             let label = if exposed {
                                 t!("button-save-http")
                             } else {
@@ -2353,9 +2388,10 @@ impl DesktopApp {
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22));
         let max_h = (ctx.content_rect().height() - 120.0).max(240.0);
         let modal = egui::Modal::new(egui::Id::unique("tmuxlive-help"))
+            .backdrop_color(theme::SCRIM)
             .frame(frame)
             .show(ctx, |ui| {
-                ui.set_width(520.0);
+                ui.set_width(600.0);
                 ui.horizontal(|ui| {
                     ui.heading(t!("help-title"));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2368,6 +2404,7 @@ impl DesktopApp {
                 egui::ScrollArea::vertical()
                     .max_height(max_h)
                     .min_scrolled_height(max_h.min(680.0))
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                     .show(ui, |ui| {
                         // legenda do traço de conexão, a linguagem central do app
                         ui.label(RichText::new(t!("help-legend")).strong());
@@ -2422,7 +2459,7 @@ impl DesktopApp {
                             ui.label(RichText::new(title.as_str()).small().color(MUTED));
                             egui::Grid::new(("shortcuts", gi))
                                 .num_columns(2)
-                                .min_col_width(250.0)
+                                .min_col_width(215.0)
                                 .spacing([16.0, 6.0])
                                 .show(ui, |ui| {
                                     for (k, what) in keys {
@@ -2491,6 +2528,9 @@ impl DesktopApp {
     // ---------- Barra de status ----------
 
     fn draw_status(&mut self, ui: &mut egui::Ui) {
+        if self.dialog.is_some() || self.help_open {
+            ui.disable();
+        }
         let time = ui.input(|i| i.time);
         let mut dismiss = false;
         ui.horizontal(|ui| {
@@ -2528,7 +2568,9 @@ impl DesktopApp {
                     dismiss = true;
                 }
                 if let Some(r) = &n.reopen
-                    && ui.small_button(t!("button-reopen")).clicked()
+                    && ui
+                        .add(egui::Button::new(t!("button-reopen")).min_size(egui::vec2(0.0, 24.0)))
+                        .clicked()
                 {
                     reopen = Some(r.clone());
                 }
@@ -2650,12 +2692,25 @@ fn rail_item(ui: &egui::Ui, r: &egui::Response) {
         .data_mut(|d| d.get_temp_mut_or_default::<Vec<egui::Id>>(rail_ids_key()).push(r.id));
     if r.has_focus() {
         ui.painter().rect_stroke(
-            r.rect.expand(1.0),
-            egui::CornerRadius::same(5),
-            egui::Stroke::new(1.5, TEXT),
+            r.rect.expand(2.0),
+            egui::CornerRadius::same(6),
+            egui::Stroke::new(2.0, TEXT),
             egui::StrokeKind::Outside,
         );
     }
+}
+
+/// O que impede a URL de ser usada, já enquanto se digita (vazia ainda não é erro).
+fn url_problem(url: &str) -> Option<String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return None;
+    }
+    let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else {
+        return Some(t!("error-url-scheme"));
+    };
+    let host = rest.split(['/', ':', '?', '#']).next().unwrap_or_default();
+    host.is_empty().then(|| t!("error-url-invalid", url = url))
 }
 
 /// Atalho com Ctrl+Shift (Cmd+Shift no macOS).
@@ -2673,17 +2728,6 @@ fn needs_edit(e: &Explained) -> bool {
         e.kind,
         errors::Kind::Problem(errors::Problem::AccessToken | errors::Problem::AccessLogin)
     )
-}
-
-/// Último componente do diretório do painel (para distinguir painéis iguais).
-fn dir_name(path: &str) -> String {
-    let trimmed = path.trim_end_matches('/');
-    trimmed
-        .rsplit('/')
-        .next()
-        .filter(|s| !s.is_empty())
-        .unwrap_or("/")
-        .to_string()
 }
 
 /// Programas rodando nos painéis da sessão, sem repetição, para a confirmação.
@@ -2816,7 +2860,14 @@ impl eframe::App for DesktopApp {
                     .fill(theme::RAIL)
                     .inner_margin(egui::Margin::symmetric(10, 4)),
             )
-            .show(ui, |ui| self.draw_sidebar(ui));
+            .show(ui, |ui| {
+                self.draw_sidebar(ui);
+                // clique de mouse no trilho (expandir, trocar de sessão) devolve o teclado
+                // ao terminal; o teclado no trilho (Ctrl+Shift+E) segue no trilho
+                if ui.input(|i| i.pointer.any_click()) && ui.ui_contains_pointer() && self.active.is_some() {
+                    self.focus_terminal = true;
+                }
+            });
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(term::BG).inner_margin(egui::Margin::same(4)))
             .show(ui, |ui| self.draw_central(ui));

@@ -196,6 +196,17 @@ não grava nada até ele ser corrigido. Um `client.toml` antigo (com
 
 Símbolos, CJK e ícones de Nerd Fonts usam as fontes instaladas no sistema.
 
+### Cores da barra do tmux
+
+O verde padrão da barra de status do tmux destoa do app. Um tema discreto, no `~/.tmux.conf` da VPS:
+
+```
+set -g status-style "bg=#14181f,fg=#9aa4b0"
+set -g window-status-current-style "fg=#dfe4ea,bold"
+set -g pane-active-border-style "fg=#55667c"
+set -g pane-border-style "fg=#363f4c"
+```
+
 ## API HTTP
 
 O app usa esta API, e ela também pode ser chamada direto (ex.: `curl`).

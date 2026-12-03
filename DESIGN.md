@@ -159,8 +159,8 @@ As cores de estado ocupam o papel que em outros sistemas seria o acento. Nenhuma
 - **Hover** (hover): fundo de botão e de botão de ícone sob o ponteiro ou com foco do teclado.
 - **Selecionado** (selected): aba ativa, botão pressionado, seleção de texto (inclusive células selecionadas no terminal).
 - **Borda** (border): contorno de 1 px de diálogos e menus, guias da árvore e separadores. Guias e separadores são decorativos (a estrutura também é dada por recuo e espaço), por isso ficam discretos (≈1,7:1) e fora da exigência de 3:1; tudo que identifica um controle usa o Contorno.
-- **Contorno** (edge): contorno de 1 px de botões, campos, cartões e da aba ativa; 3:1 sobre o trilho e o campo, para o controle ser reconhecível sem o preenchimento.
-- **Foco** (focus): contorno de 1 px de foco e de hover em controles; anel de foco do terminal.
+- **Contorno** (edge): contorno de 1 px de botões, campos e cartões; 3:1 sobre o trilho e o campo, para o controle ser reconhecível sem o preenchimento. A aba ativa usa o contorno em secundário (muted), que dá 3:1 também contra o próprio fundo selecionado.
+- **Foco** (focus): contorno de 1 px de hover em controles; anel de foco do terminal. O foco do teclado no trilho é diferente do hover: contorno de 2 px em texto.
 - **Texto** (text): texto principal, nomes de servidor online, sessões abertas, preenchimento do botão principal.
 - **Apagado** (muted): texto secundário, 7:1 sobre o trilho. Servidores fora do ar, sessões fechadas, abas não selecionadas, ícones em repouso, estado secundário de linha.
 - **Tênue** (faint): texto terciário, ≥ 4,5:1 sobre trilho, campo e superfície (4,7:1 na superfície). Marcas "padrão" e "aberta", contagens, ajuda de campo, detalhes de erro.
@@ -201,7 +201,7 @@ Janela de três regiões fixas, pensada para N servidores:
 - **Área central** em campo do terminal com margem de 4 px: tira de abas, 4 px, terminal. Sem abas, um cartão centralizado (largura máxima 540 px, 14% da altura acima) com boas-vindas, erro de configuração ou a lista para abrir sessão.
 - **Barra de status** embaixo: altura mínima 30 px, margem 2 × 10 px. Resumo do link ativo sempre à esquerda (traço, servidor · sessão, texto do estado), com o aviso corrente depois de um separador; à direita Ajuda, idioma, separador, A− tamanho A+, atualização disponível e a dica "clique no terminal para digitar".
 
-Ritmo: espaçamento entre itens 8 px na horizontal e 4 px na vertical; recuo de 16 px por nível; respiros verticais de 4, 6, 8, 10, 12, 14 e 16 px dentro de diálogos e cartões. O terminal desenha as células a 6 px da esquerda e 8 px do topo. Diálogos de servidor e de reconexão têm 440–460 px de largura; a ajuda, 480 px.
+Ritmo: espaçamento entre itens 8 px na horizontal e 4 px na vertical; recuo de 16 px por nível; respiros verticais de 4, 6, 8, 10, 12, 14 e 16 px dentro de diálogos e cartões. O terminal desenha as células a 6 px da esquerda e 8 px do topo. O diálogo de servidor tem 460 px de largura; a ajuda, 600 px. Diálogos e ajuda ficam sobre um véu preto a ~60%, e o que está atrás não reage nem mostra dicas.
 
 ### Named Rules
 **The 24-Pixel Rule.** Todo alvo clicável tem pelo menos 24 × 24 px (tamanho de interação do egui e dos botões de ícone).
@@ -270,7 +270,7 @@ Conectando e Reconectando dividem forma e cor; o que os distingue é o texto ("C
 - Campo quase preto, borda superior com o traço do link na largura toda.
 - Com foco: anel de 1 px na cor de foco, começando 3 px abaixo do topo para não cobrir o traço; cursor em bloco cheio (frente a 55%). Sem foco: cursor só contornado (frente a 60%).
 - Seleção pinta as células de selecionado.
-- Fora do ar ou reconectando: o último quadro fica esmaecido (véu de campo a 72%) e não aceita entrada; por cima, uma faixa em superfície com 440 px, a frase "Conexão perdida. A sessão continua rodando no servidor.", a contagem regressiva, o motivo em tênue e o botão "Reconectar agora".
+- Fora do ar ou reconectando: o último quadro fica esmaecido (véu de campo a 72%) e não aceita entrada; por cima, uma faixa em superfície na largura toda do terminal, presa ao topo (decisão: mais visível, cobre as primeiras linhas e não move o quadro), a frase "Conexão perdida. A sessão continua rodando no servidor.", a contagem regressiva, o motivo em tênue e o botão "Reconectar agora".
 
 ### Dialogs
 - Superfície, borda 1 px, cantos 8 px, margem interna 22 px (18 px nos diálogos padrão do egui), sombra de janela. Título 17 px, campos, ação principal à esquerda e "Cancelar" ao lado. Regra das confirmações destrutivas: a ordem se inverte de propósito, "Cancelar" primeiro e o botão destrutivo vermelho depois, e o Enter cancela, para um Enter vindo do terminal nunca encerrar nada.
@@ -301,3 +301,11 @@ Conectando e Reconectando dividem forma e cor; o que os distingue é o texto ("C
 - **Don't** usar monoespaçada em rótulos, títulos ou estados.
 - **Don't** pôr sombra em superfícies fixas (trilho, barra, abas, cartões).
 - **Don't** usar negrito para hierarquia.
+
+## Trilho: regras da rodada 4
+
+- Painel: "Painel N · comando". Diretório e tamanho ficam na dica; no trilho, eles mudavam a cada redimensionamento e empurravam o ⋯.
+- O trilho não alarga com o conteúdo: textos longos quebram em linhas (a causa do servidor fora do ar) ou são curtos por desenho.
+- Servidor fora do ar: a causa provável em linguagem simples, inteira. A mensagem técnica do erro aparece só com um clique na causa, rotulada "Mensagem técnica".
+- No cartão "Abrir uma sessão", o servidor fora do ar segue o padrão do trilho (nome e estado em secundário; vermelho só no traço), e o servidor que ainda conecta aparece com "Conectando…".
+- Clique de mouse no trilho devolve o teclado ao terminal da aba ativa; Ctrl+Shift+E leva o teclado ao trilho.

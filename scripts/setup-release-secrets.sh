@@ -435,6 +435,14 @@ else
   gh api -X POST "repos/$REPO/pages" -f build_type=workflow >/dev/null
   step "Pages ativado com fonte GitHub Actions"
 fi
+# O deploy roda a partir das tags de versão; por padrão o ambiente
+# github-pages só aceita o branch padrão.
+if ! gh api "repos/$REPO/environments/github-pages/deployment-branch-policies" \
+    -q '.branch_policies[] | select(.type == "tag" and .name == "v*") | .name' 2>/dev/null | grep -q .; then
+  gh api -X POST "repos/$REPO/environments/github-pages/deployment-branch-policies" \
+    -f name='v*' -f type=tag >/dev/null
+  step "tags v* autorizadas a publicar no ambiente github-pages"
+fi
 pause "Enter para ver o resumo"
 
 finish

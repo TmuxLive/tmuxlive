@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "menlo",
+        "createdAt": "2026-12-03T21:42:12.639Z",
+        "reason": "Claude: fallback monoespaçado do sistema no macOS; DESIGN.md prevê fontes do sistema como fallback do mono"
+      }
+    ]
+  }
+}

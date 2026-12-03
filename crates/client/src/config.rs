@@ -14,8 +14,9 @@
 //! token = "..."
 //! ```
 //!
-//! The old format (`url`/`token` at the top, a single server) is read and
-//! converted on the first save.
+//! A file in the old single-server format of v0.4 (`url`/`token` at the top)
+//! is not converted: the app starts with an empty list, and those keys are
+//! dropped on the first save.
 
 use std::path::PathBuf;
 
@@ -71,36 +72,9 @@ pub struct Config {
     pub language: Option<String>,
     #[serde(default, rename = "server", skip_serializing_if = "Vec::is_empty")]
     pub servers: Vec<Server>,
-
-    // Old format (a single server): read to migrate, never written.
-    #[serde(default, skip_serializing)]
-    url: Option<String>,
-    #[serde(default, skip_serializing)]
-    token: Option<String>,
-    #[serde(default, skip_serializing)]
-    cf_access_client_id: Option<String>,
-    #[serde(default, skip_serializing)]
-    cf_access_client_secret: Option<String>,
 }
 
 impl Config {
-    /// Converts the old format (url/token at the top) into a server in the list.
-    fn migrate(&mut self) {
-        if let (Some(url), Some(token)) = (self.url.take(), self.token.take())
-            && !self.servers.iter().any(|s| s.url == url)
-        {
-            let name = self.unique_name(&name_from_url(&url));
-            self.default.get_or_insert_with(|| name.clone());
-            self.servers.push(Server {
-                name,
-                url,
-                token,
-                cf_access_client_id: self.cf_access_client_id.take(),
-                cf_access_client_secret: self.cf_access_client_secret.take(),
-            });
-        }
-    }
-
     /// `base`, or `base-2`, `base-3`... if a server with that name already exists.
     pub fn unique_name(&self, base: &str) -> String {
         let taken = |n: &str| self.servers.iter().any(|s| s.name == n);
@@ -202,9 +176,7 @@ pub fn path() -> Result<PathBuf> {
 }
 
 pub fn parse(s: &str) -> Result<Config> {
-    let mut cfg: Config = toml::from_str(s)?;
-    cfg.migrate();
-    Ok(cfg)
+    Ok(toml::from_str(s)?)
 }
 
 pub fn load() -> Result<Config> {
@@ -263,23 +235,21 @@ mod tests {
     }
 
     #[test]
-    fn migrates_legacy_format() {
-        let cfg = parse(
-            "url = \"https://tmux.example.com\"\ntoken = \"abc\"\ncf_access_client_id = \"i\"\ncf_access_client_secret = \"s\"\n",
-        )
-        .unwrap();
-        assert_eq!(cfg.servers.len(), 1);
-        let s = &cfg.servers[0];
-        assert_eq!(s.name, "tmux.example.com");
-        assert_eq!(s.token, "abc");
-        assert!(s.access().is_some());
-        assert_eq!(cfg.default.as_deref(), Some("tmux.example.com"));
-        // on save, only the new format
+    fn ignores_legacy_format() {
+        // v0.4 wrote a single server at the top; the app no longer adopts it
+        let cfg = parse("url = \"http://127.0.0.1:7681\"\ntoken = \"abc\"\nfont_size = 15.0\n").unwrap();
+        assert!(cfg.servers.is_empty());
+        assert_eq!(cfg.default, None);
+        assert_eq!(cfg.font_size, Some(15.0));
+        // and the old keys are not written back
         let out = toml::to_string_pretty(&cfg).unwrap();
-        assert!(out.contains("[[server]]") && !out.starts_with("url"));
-        let again = parse(&out).unwrap();
-        assert_eq!(again.servers, cfg.servers);
-        assert_eq!(again.default, cfg.default);
+        assert!(!out.contains("url") && !out.contains("token"));
+    }
+
+    #[test]
+    fn starts_empty() {
+        assert!(parse("").unwrap().servers.is_empty());
+        assert!(Config::default().servers.is_empty());
     }
 
     #[test]

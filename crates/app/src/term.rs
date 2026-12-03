@@ -345,24 +345,32 @@ fn handle_input(ui: &egui::Ui, live: &Live, sel: &mut Selection) -> bool {
     // Alt+key becomes ESC+key (meta), except on macOS, where Option types symbols
     let meta = mods.alt && !mods.ctrl && !mac;
     let mut copied = false;
+    // egui may deliver the same paste as a Paste event and as the V key: paste once
+    let mut pasted = false;
     for ev in events {
         match ev {
             egui::Event::Text(t) if !meta => {
                 sel.clear();
                 live.send(t.into_bytes());
             }
-            // Outside macOS, egui turns Ctrl+V into "paste": in a terminal,
-            // Ctrl+V belongs to the shell (literal insert in bash, visual block in vim).
+            // Ctrl+V (Cmd+V on macOS) pastes, as in Windows Terminal and VS Code
             egui::Event::Paste(t) => {
-                if !mac && mods.ctrl && !mods.shift {
-                    live.send(vec![0x16]);
-                } else {
+                if !pasted {
+                    sel.clear();
                     live.paste(&t);
+                    pasted = true;
                 }
             }
-            // Ctrl+C and Ctrl+X arrive as copy/cut: in a terminal they are signals
-            egui::Event::Copy if !mac => live.send(vec![0x03]),
-            egui::Event::Copy => copied |= copy_selection(ui, live, sel),
+            // Ctrl+C copies when there is a selection (and clears it, so the next
+            // Ctrl+C interrupts); without a selection it is the ^C signal
+            egui::Event::Copy => {
+                if sel.range().is_some() {
+                    copied |= copy_selection(ui, live, sel);
+                    sel.clear();
+                } else if !mac {
+                    live.send(vec![0x03]);
+                }
+            }
             egui::Event::Cut if !mac => live.send(vec![0x18]),
             egui::Event::Key {
                 key,
@@ -374,7 +382,11 @@ fn handle_input(ui: &egui::Ui, live: &Live, sel: &mut Selection) -> bool {
                 if cs && key == Key::C {
                     copied |= copy_selection(ui, live, sel);
                 } else if (cs && key == Key::V) || (modifiers.shift_only() && key == Key::Insert) {
-                    paste_from_clipboard(live);
+                    if !pasted {
+                        sel.clear();
+                        paste_from_clipboard(live);
+                        pasted = true;
+                    }
                 } else if let Some(k) = to_crossterm(key, modifiers, mac) {
                     sel.clear();
                     live.send_key(k);

@@ -59,7 +59,8 @@ Fedora 36 onward) and OpenGL with Wayland or X11.
 **Coming from v0.4 or earlier:** `tmuxlive` used to be a terminal client (TUI
 and CLI) and has been replaced by the app. Through package managers, the
 regular update brings the app. If you installed with `install.sh`, run it once
-more (`… | sh -s -- client`). The servers saved in `client.toml` still work.
+more (`… | sh -s -- client`). The old single-server `client.toml` is not
+converted: add your servers again with the **+** button.
 
 ### Publishing a version (maintainers)
 
@@ -175,8 +176,9 @@ before saving (or saves anyway, if the server is down right now).
 - **Actions:** the **⋯** button or a right click on servers, sessions, windows
   and panes. Killing something asks for confirmation with its name and server,
   and Enter cancels.
-- **Terminal:** drag to select, double-click selects a word, Ctrl+Shift+C/V
-  copies and pastes, and Ctrl+V goes to the program. The mouse wheel scrolls the
+- **Terminal:** drag to select, double-click selects a word, Ctrl+C copies the
+  selection (with nothing selected it interrupts the program) and Ctrl+V pastes;
+  Ctrl+Shift+C/V and Shift+Insert also work. The mouse wheel scrolls the
   pane's history (tmux copy-mode; needs tmuxlive-server 0.5+).
 
 | Shortcut | Action |
@@ -196,8 +198,7 @@ in `client.toml`, in the system configuration directory (`~/.config/tmuxlive`
 on Linux, `~/Library/Application Support/tmuxlive` on macOS,
 `%APPDATA%\tmuxlive` on Windows), with mode 600 and a copy of the previous
 version in `client.toml.bak`. If the file cannot be read, the app writes
-nothing until it is fixed. An old `client.toml` (with `url`/`token` at the
-top) is converted automatically.
+nothing until it is fixed. On a first install the server list is empty.
 
 Symbols, CJK and Nerd Fonts icons use the fonts installed on the system.
 

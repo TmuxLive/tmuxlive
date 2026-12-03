@@ -170,7 +170,7 @@ help-key-cycle = Aba anterior / próxima
 help-key-copy-paste = Copiar a seleção / colar
 help-key-font = Fonte maior, menor, padrão
 help-key-help = Abrir e fechar esta ajuda
-help-mouse = Arraste para selecionar texto; duplo clique seleciona uma palavra. A roda do mouse rola o histórico do painel. Ctrl+V vai para o programa no terminal; para colar, use Ctrl+Shift+V. Para trocar de painel, clique nele no trilho ou use o prefixo do tmux (com mouse ligado no tmux, o clique no terminal também funciona).
+help-mouse = Arraste para selecionar texto; duplo clique seleciona uma palavra. A roda do mouse rola o histórico do painel. Ctrl+C copia quando há texto selecionado e interrompe o programa quando não há; Ctrl+V cola (Ctrl+Shift+C/V e Shift+Insert também funcionam). Para trocar de painel, clique nele no trilho ou use o prefixo do tmux (com mouse ligado no tmux, o clique no terminal também funciona).
 help-config = Servidores salvos em
 help-docs = Documentação
 

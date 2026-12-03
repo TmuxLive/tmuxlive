@@ -297,8 +297,8 @@ flatpak install --user tmuxlive io.github.TmuxLive.tmuxlive</code></pre></div></
 
     <h3 id="terminal">Terminal</h3>
     <ul>
-      <li data-i18n="t1">Drag to select; double-click selects a word. <kbd>Ctrl+Shift+C</kbd> copies and <kbd>Ctrl+Shift+V</kbd> pastes (also <kbd>Shift+Insert</kbd>).</li>
-      <li data-i18n="t2"><kbd>Ctrl+V</kbd> goes to the program in the terminal, as in any terminal.</li>
+      <li data-i18n="t1">Drag to select; double-click selects a word. <kbd>Ctrl+C</kbd> copies the selection and <kbd>Ctrl+V</kbd> pastes (also <kbd>Ctrl+Shift+C</kbd> / <kbd>Ctrl+Shift+V</kbd> and <kbd>Shift+Insert</kbd>).</li>
+      <li data-i18n="t2">With nothing selected, <kbd>Ctrl+C</kbd> interrupts the program, as in any terminal.</li>
       <li data-i18n="t3">The mouse wheel scrolls the pane's history. With <code>set -g mouse on</code> in tmux, clicks and the wheel go to tmux and the programs.</li>
       <li data-i18n="t4">To switch panes, click one in the rail or use the tmux prefix.</li>
       <li data-i18n="t5">Font size with <kbd>Ctrl+Shift+=</kbd> / <kbd>−</kbd> / <kbd>0</kbd> or the <strong>A−</strong> <strong>A+</strong> buttons in the status bar. Symbols, CJK and Nerd Fonts icons use the system fonts.</li>
@@ -324,7 +324,7 @@ flatpak install --user tmuxlive io.github.TmuxLive.tmuxlive</code></pre></div></
         <tr><td><kbd>Ctrl+Shift+Z</kbd></td><td data-i18n="sc-z">Zoom or restore the pane</td></tr>
         <tr><td><kbd>Ctrl+Shift+K</kbd></td><td data-i18n="sc-k">Send a command to the pane</td></tr>
         <tr><th colspan="2" data-i18n="sc-g3">Text and help</th></tr>
-        <tr><td><kbd>Ctrl+Shift+C</kbd> / <kbd>Ctrl+Shift+V</kbd></td><td data-i18n="sc-cv">Copy the selection / paste</td></tr>
+        <tr><td><kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd></td><td data-i18n="sc-cv">Copy the selection / paste</td></tr>
         <tr><td><kbd>Ctrl+Shift+=</kbd> / <kbd>−</kbd> / <kbd>0</kbd></td><td data-i18n="sc-font">Larger, smaller, default font</td></tr>
         <tr><td><kbd>F1</kbd></td><td data-i18n="sc-f1">Open and close the help</td></tr>
       </tbody>
@@ -499,8 +499,8 @@ set -g pane-border-style "fg=#363f4c"</code></pre>
  "drops-h": "Quando a conexão cai",
  "drops-p1": "A aba fica no lugar com o último quadro esmaecido, e uma faixa avisa: <em>\"Conexão perdida. A sessão continua rodando no servidor.\"<\/em>\n      O app tenta de novo depois de 1, 2, 4 e 8 segundos, e então a cada 15 s. Você pode usar <strong>Reconectar agora<\/strong> a qualquer momento.\n      Na volta, o aviso confirma: <em>\"reconectada; nada foi perdido\"<\/em>. Enquanto a conexão está caída, o que você digita não chega ao servidor.",
  "drops-p2": "Um servidor fora do ar continua no trilho com a última árvore conhecida. A causa aparece em linguagem simples (por exemplo, <em>\"Endereço não encontrado. Confira a URL do servidor.\"<\/em>);\n      clique nela para ver a mensagem técnica.",
- "t1": "Arraste para selecionar; duplo clique seleciona uma palavra. <kbd>Ctrl+Shift+C<\/kbd> copia e <kbd>Ctrl+Shift+V<\/kbd> cola (também <kbd>Shift+Insert<\/kbd>).",
- "t2": "<kbd>Ctrl+V<\/kbd> vai para o programa no terminal, como em qualquer terminal.",
+ "t1": "Arraste para selecionar; duplo clique seleciona uma palavra. <kbd>Ctrl+C<\/kbd> copia a seleção e <kbd>Ctrl+V<\/kbd> cola (também <kbd>Ctrl+Shift+C<\/kbd> / <kbd>Ctrl+Shift+V<\/kbd> e <kbd>Shift+Insert<\/kbd>).",
+ "t2": "Sem nada selecionado, <kbd>Ctrl+C<\/kbd> interrompe o programa, como em qualquer terminal.",
  "t3": "A roda do mouse rola o histórico do painel. Com <code>set -g mouse on<\/code> no tmux, cliques e a roda vão para o tmux e os programas.",
  "t4": "Para trocar de painel, clique nele no trilho ou use o prefixo do tmux.",
  "t5": "Fonte com <kbd>Ctrl+Shift+=<\/kbd> / <kbd>−<\/kbd> / <kbd>0<\/kbd> ou pelos botões <strong>A−<\/strong> <strong>A+<\/strong> da barra de status. Símbolos, CJK e ícones de Nerd Fonts usam as fontes do sistema.",

@@ -2448,7 +2448,15 @@ impl DesktopApp {
                             (
                                 t!("help-group-view"),
                                 vec![
-                                    ("Ctrl+Shift+C / Ctrl+Shift+V".to_string(), t!("help-key-copy-paste")),
+                                    (
+                                        if cfg!(target_os = "macos") {
+                                            "Cmd+C / Cmd+V"
+                                        } else {
+                                            "Ctrl+C / Ctrl+V"
+                                        }
+                                        .to_string(),
+                                        t!("help-key-copy-paste"),
+                                    ),
                                     (format!("{} / − / 0", shortcut("=")), t!("help-key-font")),
                                     ("F1".to_string(), t!("help-key-help")),
                                 ],

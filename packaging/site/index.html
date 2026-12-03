@@ -12,8 +12,8 @@
     --border: #363f4c; --edge: #646e7d; --focus: #55667c;
     --text: #dfe4ea; --muted: #9aa4b0; --faint: #808a97;
     --link: #4cc38a; --exposed: #e3a53c; --reconnect: #6aa8ff; --down: #e5655c;
-    --sans: system-ui, -apple-system, "Segoe UI", Cantarell, sans-serif;
-    --mono: ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, Menlo, Consolas, monospace;
     --rail-w: 264px; --bar-h: 36px;
   }
   * { box-sizing: border-box; }
@@ -37,7 +37,7 @@
   .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px 12px; color: var(--text); text-decoration: none; }
   .brand svg { width: 28px; height: 28px; flex: none; }
   .brand b { font-size: 16px; font-weight: 600; }
-  .rail h2 { font-size: 14px; font-weight: 400; margin: 6px 4px; color: var(--text); }
+  .rail .label { font-size: 14px; font-weight: 400; margin: 6px 4px; color: var(--text); }
   .rail ul { list-style: none; margin: 0; padding: 0; }
   .rail li a { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: 5px;
                color: var(--text); text-decoration: none; }
@@ -86,7 +86,7 @@
           display: grid; grid-template-columns: 200px 1fr; grid-template-rows: 1fr 28px; height: 300px; margin: 8px 0 4px;
           font-size: 13px; user-select: none; }
   .m-rail { background: var(--rail); border-right: 1px solid var(--border); padding: 8px; grid-row: 1; }
-  .m-row { display: flex; align-items: center; gap: 7px; height: 24px; padding: 0 6px; border-radius: 5px; white-space: nowrap; }
+  .m-row { display: flex; align-items: center; gap: 7px; height: 24px; padding: 0 8px; border-radius: 5px; white-space: nowrap; }
   .m-row.s { margin-left: 14px; color: var(--muted); } .m-row.sel { background: var(--selected); color: var(--text); }
   .m-row .tag { margin-left: auto; font-size: 11px; color: var(--faint); }
   .m-err { margin-left: 14px; font-size: 11px; color: var(--faint); line-height: 1.35; padding: 2px 6px 6px; }
@@ -99,7 +99,7 @@
   .m-term { font: 12px/1.45 var(--mono); padding: 8px 10px; color: var(--text); overflow: hidden; white-space: pre; }
   .m-term .p { color: var(--link); } .m-term .d { color: var(--faint); }
   .m-bar { grid-column: 1 / -1; background: var(--rail); border-top: 1px solid var(--border); display: flex; align-items: center;
-           gap: 8px; padding: 0 10px; font-size: 12px; color: var(--muted); }
+           gap: 8px; padding: 0 12px; font-size: 12px; color: var(--muted); }
   .m-bar .w { color: var(--exposed); }
   .caption { font-size: 13px; color: var(--faint); margin: 0 0 8px; }
 
@@ -117,7 +117,7 @@
   td:first-child { white-space: nowrap; }
   .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
   .card { background: var(--rail); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
-  .card h3 { margin-top: 0; }
+  .card h3, .card h2 { margin-top: 0; font-size: 16px; font-weight: 600; margin-bottom: 4px; }
   .note { border-left: 2px solid var(--exposed); padding: 4px 0 4px 12px; margin: 12px 0; color: var(--muted); }
   details { background: var(--rail); border: 1px solid var(--border); border-radius: 8px; margin: 8px 0; }
   summary { cursor: pointer; padding: 9px 14px; font-weight: 600; }
@@ -133,7 +133,7 @@
   @media (max-width: 860px) {
     .rail { position: sticky; top: 0; inset: auto; width: auto; height: auto; z-index: 4; display: flex; align-items: center;
             gap: 8px; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--border); overflow-x: auto; }
-    .brand { padding: 0 6px 0 0; } .rail h2, .rail ul ul, .rail .mark { display: none; }
+    .brand { padding: 0 6px 0 0; } .rail .label, .rail ul ul, .rail .mark { display: none; }
     .rail > nav > ul { display: flex; gap: 2px; } .rail li a { white-space: nowrap; }
     .main { margin-left: 0; } .tabs { display: none; } .doc { padding: 16px 18px 64px; }
     html { scroll-padding-top: 60px; }
@@ -151,7 +151,7 @@
     <b>TmuxLive</b>
   </a>
   <nav aria-label="Seções">
-    <h2>Documentação</h2>
+    <p class="label">Documentação</p>
     <ul>
       <li><a href="#inicio">Início</a></li>
       <li><a href="#instalar">Instalar</a>
@@ -206,10 +206,10 @@
     </div>
 
     <div class="grid2">
-      <div class="card"><h3>Vários servidores</h3><p class="muted">Todas as VPS no mesmo trilho, com o estado de cada uma. A busca rápida acha qualquer sessão em qualquer servidor.</p></div>
-      <div class="card"><h3>Nada se perde numa queda</h3><p class="muted">A aba guarda o último quadro, mostra a contagem da reconexão e volta sozinha. Fechar a aba não encerra a sessão.</p></div>
-      <div class="card"><h3>Seguro por padrão</h3><p class="muted">O servidor só escuta em localhost; o acesso é por túnel HTTPS. Salvar uma conexão sem HTTPS pede confirmação explícita.</p></div>
-      <div class="card"><h3>Português e inglês</h3><p class="muted">Segue o idioma do sistema, ou o que você escolher na barra de status. Atualiza sozinho, com pacotes assinados.</p></div>
+      <div class="card"><h2>Vários servidores</h2><p class="muted">Todas as VPS no mesmo trilho, com o estado de cada uma. A busca rápida acha qualquer sessão em qualquer servidor.</p></div>
+      <div class="card"><h2>Nada se perde numa queda</h2><p class="muted">A aba guarda o último quadro, mostra a contagem da reconexão e volta sozinha. Fechar a aba não encerra a sessão.</p></div>
+      <div class="card"><h2>Seguro por padrão</h2><p class="muted">O servidor só escuta em localhost; o acesso é por túnel HTTPS. Salvar uma conexão sem HTTPS pede confirmação explícita.</p></div>
+      <div class="card"><h2>Português e inglês</h2><p class="muted">Segue o idioma do sistema, ou o que você escolher na barra de status. Atualiza sozinho, com pacotes assinados.</p></div>
     </div>
   </section>
 

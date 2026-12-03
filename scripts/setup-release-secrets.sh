@@ -323,14 +323,51 @@ if ! gh repo view "$TAP_REPO" >/dev/null 2>&1; then
     SKIPPED+=("Homebrew: repositório $TAP_REPO não criado")
   fi
 fi
-if gh repo view "$TAP_REPO" >/dev/null 2>&1 && ! keep_existing HOMEBREW_TAP_DEPLOY_KEY "a deploy key do tap"; then
+tap_ready=false
+if gh repo view "$TAP_REPO" >/dev/null 2>&1; then
+  tap_ready=true
+  # Um tap privado não funciona para quem instala com `brew install`.
+  if [[ "$(gh repo view "$TAP_REPO" --json visibility -q .visibility)" != "PUBLIC" ]]; then
+    warn "$TAP_REPO está PRIVADO: o Homebrew dos usuários não consegue baixar a fórmula."
+    if confirm "Tornar $TAP_REPO público?"; then
+      gh repo edit "$TAP_REPO" --visibility public --accept-visibility-change-consequences >/dev/null
+      step "$TAP_REPO agora é público"
+    else
+      SKIPPED+=("Homebrew: $TAP_REPO continua privado (brew install não vai funcionar)")
+    fi
+  fi
+  # A organização pode proibir deploy keys em todos os repositórios.
+  if [[ "$(gh api orgs/TmuxLive -q .deploy_keys_enabled_for_repositories 2>/dev/null)" == "false" ]]; then
+    warn "A organização TmuxLive está com deploy keys DESATIVADAS."
+    say "O workflow usa uma deploy key (acesso só ao $TAP_REPO, com escrita) para"
+    say "publicar a fórmula. Ativar a política só permite que admins criem deploy keys;"
+    say "nenhuma chave existente muda."
+    if confirm "Permitir deploy keys nos repositórios da organização TmuxLive?"; then
+      if gh api -X PATCH orgs/TmuxLive -F deploy_keys_enabled_for_repositories=true >/dev/null 2>&1; then
+        step "deploy keys permitidas na organização"
+      else
+        warn "não foi possível mudar pela API. Ative a política de deploy keys nas"
+        warn "configurações da organização e rode o script de novo."
+        open_url "https://github.com/organizations/TmuxLive/settings"
+        tap_ready=false
+      fi
+    else
+      tap_ready=false
+    fi
+    [[ "$tap_ready" == true ]] || SKIPPED+=("Homebrew: deploy keys desativadas na organização; o job do Homebrew será pulado")
+  fi
+fi
+if [[ "$tap_ready" == true ]] && ! keep_existing HOMEBREW_TAP_DEPLOY_KEY "a deploy key do tap"; then
   tap_key="$KEY_DIR/homebrew-tap-deploy"
   rm -f "$tap_key" "$tap_key.pub"
   ssh-keygen -q -t ed25519 -N "" -C "tmuxlive release workflow" -f "$tap_key"
-  gh repo deploy-key add "$tap_key.pub" -R "$TAP_REPO" --allow-write \
-    --title "tmuxlive release workflow ($(date +%F))" >/dev/null
-  step "deploy key com escrita adicionada em $TAP_REPO"
-  set_secret HOMEBREW_TAP_DEPLOY_KEY "$(cat "$tap_key")"
+  if gh repo deploy-key add "$tap_key.pub" -R "$TAP_REPO" --allow-write \
+      --title "tmuxlive release workflow ($(date +%F))" >/dev/null; then
+    step "deploy key com escrita adicionada em $TAP_REPO"
+    set_secret HOMEBREW_TAP_DEPLOY_KEY "$(cat "$tap_key")"
+  else
+    SKIPPED+=("Homebrew: o GitHub recusou a deploy key; rode o script de novo depois de corrigir")
+  fi
 fi
 pause "Enter para continuar"
 

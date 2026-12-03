@@ -1,0 +1,122 @@
+name: Repositórios de pacotes
+
+# Monta os repositórios apt, dnf e Flatpak a partir dos arquivos JÁ PUBLICADOS
+# numa GitHub Release (os mesmos listados no SHA256SUMS assinado) e publica o
+# site no GitHub Pages.
+#
+# - Chamado pelo workflow Release depois de publicar uma tag.
+# - Manual (Actions → Repositórios de pacotes → Run workflow, informe a tag):
+#   republica os repositórios de uma release existente.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      GPG_PRIVATE_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da release (ex.: v0.3.0)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag }}
+  FLATPAK_RUNTIME: org.freedesktop.Platform
+  FLATPAK_RUNTIME_VERSION: "25.08"
+
+jobs:
+  flatpak:
+    name: Repositório Flatpak
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Baixar binários Linux da release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dist -p '*-linux-musl.tar.gz'
+          for arch in x86_64 aarch64; do
+            tar -xzf "dist/tmuxlive-$TAG-$arch-unknown-linux-musl.tar.gz" -C dist
+          done
+
+      - name: Instalar Flatpak e runtimes
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y flatpak
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          # O build-init exige o runtime instalado; para o aarch64 ele só é
+          # baixado (nada é executado), então não precisa de emulação.
+          for arch in x86_64 aarch64; do
+            flatpak --user install -y --noninteractive --arch="$arch" flathub \
+              "$FLATPAK_RUNTIME//$FLATPAK_RUNTIME_VERSION"
+          done
+
+      - name: Montar repositório assinado
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          key=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
+          RUNTIME_VERSION="$FLATPAK_RUNTIME_VERSION" bash packaging/flatpak/build-repo.sh flatpak-repo "$key" \
+            "dist/tmuxlive-$TAG-x86_64-unknown-linux-musl/tmuxlive" \
+            "dist/tmuxlive-$TAG-aarch64-unknown-linux-musl/tmuxlive"
+          tar -czf flatpak-repo.tar.gz flatpak-repo
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flatpak-repo
+          path: flatpak-repo.tar.gz
+
+  pages:
+    name: Site e repositórios apt/dnf (Pages)
+    needs: flatpak
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Baixar pacotes da release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dist -p '*.deb' -p '*.rpm'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: flatpak-repo
+
+      - name: Montar site
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y apt-utils createrepo-c
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          key=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
+          tar -xzf flatpak-repo.tar.gz
+          bash packaging/build-pages.sh site dist flatpak-repo "$key" "${TAG#v}"
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

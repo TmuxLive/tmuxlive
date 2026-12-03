@@ -5,7 +5,8 @@ name: Release
 # Tag `v*` (deve bater com `version` do Cargo.toml da raiz):
 #   git tag v0.3.0 && git push origin v0.3.0
 # publica a GitHub Release (com SHA256SUMS assinado), os repositórios apt/dnf/
-# Flatpak no GitHub Pages, a fórmula do Homebrew e os pacotes do AUR.
+# Flatpak no GitHub Pages (via publish-repos.yml, a partir dos arquivos da
+# release), a fórmula do Homebrew e os pacotes do AUR.
 #
 # Execução manual (Actions → Release → Run workflow): só compila e empacota,
 # deixando tudo como artefatos da execução, sem publicar nada.
@@ -198,39 +199,6 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  flatpak:
-    name: Repositório Flatpak
-    needs: [meta, build]
-    if: needs.meta.outputs.has_gpg == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: pkg-*-linux-musl
-          path: dist
-          merge-multiple: true
-      - name: Montar repositório
-        env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          TAG: ${{ needs.meta.outputs.tag }}
-        run: |
-          set -euo pipefail
-          sudo apt-get update && sudo apt-get install -y flatpak
-          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
-          key=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
-          for arch in x86_64 aarch64; do
-            tar -xzf "dist/tmuxlive-$TAG-$arch-unknown-linux-musl.tar.gz" -C dist
-          done
-          bash packaging/flatpak/build-repo.sh flatpak-repo "$key" \
-            "dist/tmuxlive-$TAG-x86_64-unknown-linux-musl/tmuxlive" \
-            "dist/tmuxlive-$TAG-aarch64-unknown-linux-musl/tmuxlive"
-          tar -czf flatpak-repo.tar.gz flatpak-repo
-      - uses: actions/upload-artifact@v7
-        with:
-          name: flatpak-repo
-          path: flatpak-repo.tar.gz
-
   release:
     name: Publicar release
     needs: [meta, build]
@@ -282,44 +250,19 @@ jobs:
             --title "TmuxLive $TAG" \
             --generate-notes
 
-  pages:
-    name: Repositórios apt/dnf/Flatpak (Pages)
-    needs: [meta, release, flatpak]
+  repos:
+    name: Repositórios apt/dnf/Flatpak
+    needs: [meta, release]
     if: needs.meta.outputs.publish == 'true' && needs.meta.outputs.has_gpg == 'true'
-    runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: pkg-*-linux-musl
-          path: dist
-          merge-multiple: true
-      - uses: actions/download-artifact@v8
-        with:
-          name: flatpak-repo
-      - name: Montar site
-        env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          VERSION: ${{ needs.meta.outputs.version }}
-        run: |
-          set -euo pipefail
-          sudo apt-get update && sudo apt-get install -y apt-utils createrepo-c
-          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
-          key=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
-          tar -xzf flatpak-repo.tar.gz
-          bash packaging/build-pages.sh site dist flatpak-repo "$key" "$VERSION"
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-      - id: deploy
-        uses: actions/deploy-pages@v5
+    uses: ./.github/workflows/publish-repos.yml
+    with:
+      tag: ${{ needs.meta.outputs.tag }}
+    secrets:
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
 
   homebrew:
     name: Homebrew tap

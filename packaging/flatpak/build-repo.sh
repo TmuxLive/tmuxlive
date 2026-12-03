@@ -4,10 +4,10 @@
 # musl não depende de bibliotecas do runtime.
 #
 # uso: build-repo.sh <repo-dir> <gpg-key-id> <x86_64-bin> <aarch64-bin>
-# requer: flatpak e a chave privada GPG no chaveiro (GNUPGHOME).
-# Não é preciso ter o runtime instalado: nada é executado dentro do sandbox,
-# então funciona para qualquer arquitetura (o usuário baixa o runtime do
-# Flathub ao instalar, via RuntimeRepo do .flatpakrepo).
+# requer: flatpak, a chave privada GPG no chaveiro (GNUPGHOME) e o runtime
+# org.freedesktop.Platform//$RUNTIME_VERSION instalado para as duas
+# arquiteturas (o build-init exige). Nada é executado dentro do sandbox, então
+# o runtime aarch64 só precisa ser baixado, sem emulação.
 set -euo pipefail
 
 REPO=$1

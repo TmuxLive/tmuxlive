@@ -149,7 +149,7 @@ jobs:
           name="tmuxlive-$TAG-$TARGET"
           dir="dist/$name"
           mkdir -p "$dir"
-          cp README.md "$dir/"
+          cp README.md LICENSE "$dir/"
           if [[ "$TARGET" == *linux* ]]; then
             cp "target/$TARGET/release/tmuxlive-server" "$dir/"
             cp -r deploy "$dir/"
@@ -250,7 +250,7 @@ jobs:
           dir="dist/$name"
           icons="$dir/share/icons/hicolor"
           mkdir -p "$dir/share/applications" "$icons/scalable/apps" "$icons/256x256/apps"
-          cp "target/$TARGET/release/tmuxlive" README.md "$dir/"
+          cp "target/$TARGET/release/tmuxlive" README.md LICENSE "$dir/"
           cp packaging/desktop/io.github.TmuxLive.tmuxlive.desktop "$dir/share/applications/"
           cp packaging/desktop/tmuxlive.svg "$icons/scalable/apps/io.github.TmuxLive.tmuxlive.svg"
           cp packaging/desktop/tmuxlive.png "$icons/256x256/apps/io.github.TmuxLive.tmuxlive.png"

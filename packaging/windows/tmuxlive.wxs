@@ -37,6 +37,7 @@
     <Feature Id="Main" Title="TmuxLive" Level="1">
       <Component Id="MainExecutable" Directory="INSTALLFOLDER" Guid="1C0D07EF-7F1C-4FBC-ACFF-720AF48187AE">
         <File Id="TmuxliveExe" Source="$(var.BinDir)\tmuxlive.exe" />
+        <File Id="LicenseTxt" Source="LICENSE" Name="LICENSE.txt" />
         <!-- In per-user installs, the KeyPath must be a key under HKCU. -->
         <RegistryValue Root="HKCU" Key="Software\TmuxLive" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />

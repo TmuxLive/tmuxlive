@@ -36,6 +36,16 @@ contents:
     dst: /usr/share/icons/hicolor/256x256/apps/io.github.TmuxLive.tmuxlive.png
   - src: README.md
     dst: /usr/share/doc/tmuxlive/README.md
+  # MIT: the license travels with the binary (Debian reads doc/<pkg>/copyright)
+  - src: LICENSE
+    dst: /usr/share/doc/tmuxlive/copyright
+    packager: deb
+  - src: LICENSE
+    dst: /usr/share/licenses/tmuxlive/LICENSE
+    packager: rpm
+  - src: LICENSE
+    dst: /usr/share/licenses/tmuxlive/LICENSE
+    packager: archlinux
 rpm:
   signature:
     key_file: ${RPM_SIGNING_KEY_FILE}

@@ -31,6 +31,7 @@ for arch in x86_64 aarch64; do
   install -Dm644 "$HERE/desktop/$APP.desktop" "$build/files/share/applications/$APP.desktop"
   install -Dm644 "$HERE/desktop/tmuxlive.svg" "$build/files/share/icons/hicolor/scalable/apps/$APP.svg"
   install -Dm644 "$HERE/desktop/tmuxlive.png" "$build/files/share/icons/hicolor/256x256/apps/$APP.png"
+  install -Dm644 "$HERE/../LICENSE" "$build/files/share/licenses/$APP/LICENSE"
   # network, window (Wayland, or X11 as a fallback) and GPU acceleration
   flatpak build-finish "$build" --command=tmuxlive \
     --share=network --socket=wayland --socket=fallback-x11 --share=ipc --device=dri

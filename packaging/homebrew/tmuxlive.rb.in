@@ -31,6 +31,7 @@ class Tmuxlive < Formula
 
   def install
     bin.install "tmuxlive"
+    prefix.install "LICENSE" if File.exist?("LICENSE")
     share.install "share/applications", "share/icons" if File.directory?("share")
   end
 

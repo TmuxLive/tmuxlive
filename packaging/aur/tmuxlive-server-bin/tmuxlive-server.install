@@ -3,5 +3,5 @@ post_install() {
   echo "tmuxlive-server instalado. Como o SEU usuário (não root):"
   echo "  systemctl --user enable --now tmuxlive-server"
   echo "  sudo loginctl enable-linger \$USER    # opcional: roda sem você logado"
-  echo "  cat ~/.config/tmuxlive/token          # token para o 'tmuxlive login'"
+  echo "  cat ~/.config/tmuxlive/token          # token para adicionar o servidor no app"
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Monta (ou atualiza) o repositório Flatpak do cliente a partir dos binários
-# Linux estáticos já compilados. Nada é compilado dentro do Flatpak: o binário
-# musl não depende de bibliotecas do runtime.
+# Monta (ou atualiza) o repositório Flatpak do app a partir dos binários Linux
+# (glibc) já compilados. Nada é compilado dentro do Flatpak: o binário usa só a
+# glibc, a OpenGL e o Wayland/X11 do runtime.
 #
 # uso: build-repo.sh <repo-dir> <gpg-key-id> <x86_64-bin> <aarch64-bin>
 # requer: flatpak, a chave privada GPG no chaveiro (GNUPGHOME) e o runtime
@@ -13,6 +13,7 @@ set -euo pipefail
 REPO=$1
 KEY=$2
 declare -A BINS=([x86_64]=$3 [aarch64]=$4)
+HERE=$(cd "$(dirname "$0")/.." && pwd)
 
 APP=io.github.TmuxLive.tmuxlive
 BRANCH=stable
@@ -27,7 +28,12 @@ for arch in x86_64 aarch64; do
   # O runtime faz o papel de SDK: não há nada para compilar.
   flatpak build-init --arch="$arch" "$build" "$APP" "$RUNTIME" "$RUNTIME" "$RUNTIME_VERSION"
   install -Dm755 "$bin" "$build/files/bin/tmuxlive"
-  flatpak build-finish "$build" --share=network --command=tmuxlive
+  install -Dm644 "$HERE/desktop/$APP.desktop" "$build/files/share/applications/$APP.desktop"
+  install -Dm644 "$HERE/desktop/tmuxlive.svg" "$build/files/share/icons/hicolor/scalable/apps/$APP.svg"
+  install -Dm644 "$HERE/desktop/tmuxlive.png" "$build/files/share/icons/hicolor/256x256/apps/$APP.png"
+  # rede, janela (Wayland, ou X11 como alternativa) e aceleração gráfica
+  flatpak build-finish "$build" --command=tmuxlive \
+    --share=network --socket=wayland --socket=fallback-x11 --share=ipc --device=dri
   flatpak build-export --arch="$arch" --gpg-sign="$KEY" "$REPO" "$build" "$BRANCH"
 done
 

@@ -5,7 +5,8 @@
 #   curl -fsSL https://tmuxlive.github.io/tmuxlive/install.sh | sh -s -- client
 #
 # Instala em ~/.local/bin (mude com TMUXLIVE_PREFIX). Para o servidor, também
-# instala e ativa o serviço systemd do usuário. Verifica a assinatura Ed25519
+# instala e ativa o serviço systemd do usuário; para o app (client), no Linux,
+# também o atalho no menu de aplicativos. Verifica a assinatura Ed25519
 # do manifesto da release e o SHA-256 do pacote antes de instalar.
 set -eu
 
@@ -31,6 +32,10 @@ case "$os-$arch" in
   *) die "plataforma não suportada: $os $arch" ;;
 esac
 [ "$WHAT" = server ] && [ "$os" != Linux ] && die "o servidor só roda em Linux"
+# no Linux, o servidor é estático (musl) e o app usa a glibc do sistema
+if [ "$WHAT" = client ] && [ "$os" = Linux ]; then
+  target=$(printf '%s' "$target" | sed 's/-musl$/-gnu/')
+fi
 need curl
 need tar
 
@@ -80,8 +85,21 @@ mkdir -p "$PREFIX"
 
 if [ "$WHAT" = client ]; then
   install -m 755 "$dir/tmuxlive" "$PREFIX/tmuxlive"
-  say "tmuxlive $tag instalado em $PREFIX/tmuxlive"
-  say "próximo passo: tmuxlive login <url-do-servidor>"
+  say "TmuxLive $tag instalado em $PREFIX/tmuxlive"
+  if [ "$os" = Linux ]; then
+    data=${XDG_DATA_HOME:-$HOME/.local/share}
+    app=io.github.TmuxLive.tmuxlive
+    mkdir -p "$data/applications" "$data/icons/hicolor/scalable/apps" "$data/icons/hicolor/256x256/apps"
+    # caminho completo no Exec: ~/.local/bin pode não estar no PATH da sessão gráfica
+    sed "s|^Exec=.*|Exec=$PREFIX/tmuxlive|" "$dir/share/applications/$app.desktop" \
+      >"$data/applications/$app.desktop"
+    cp "$dir/share/icons/hicolor/scalable/apps/$app.svg" "$data/icons/hicolor/scalable/apps/"
+    cp "$dir/share/icons/hicolor/256x256/apps/$app.png" "$data/icons/hicolor/256x256/apps/"
+    command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$data/applications" || true
+    say "atalho \"TmuxLive\" adicionado ao menu de aplicativos"
+  fi
+  say "abra o TmuxLive e adicione seu servidor pelo botão +"
+  say "o app verifica e instala atualizações assinadas sozinho"
 else
   need tmux
   install -m 755 "$dir/tmuxlive-server" "$PREFIX/tmuxlive-server"

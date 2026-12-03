@@ -1,24 +1,23 @@
 # TmuxLive
 
-Gerencie as sessões **tmux** da sua VPS a partir do seu computador.
+As sessões **tmux** das suas VPS numa janela, sem SSH.
 Monorepo Rust com dois programas:
 
 | Crate | Binário | Onde roda |
 |---|---|---|
 | `crates/server` | `tmuxlive-server` | na VPS, junto do tmux |
-| `crates/client` | `tmuxlive` | na sua máquina |
+| `crates/app` | `tmuxlive` | na sua máquina (Linux, macOS, Windows) |
+| `crates/client` | — | biblioteca do app: API, servidores salvos, terminal ao vivo |
 | `crates/proto` | — | tipos compartilhados (API e protocolo do terminal) |
 
-O cliente tem uma **TUI** interativa: árvore de sessões, janelas e painéis à
-esquerda e, à direita, a prévia do painel selecionado, onde a sessão também
-abre ao vivo para você trabalhar sem sair da TUI. Há ainda subcomandos no
-estilo do tmux para scripts.
+O app mostra vários servidores ao mesmo tempo, com suas sessões, janelas e
+painéis, e abre as sessões em abas de terminal ao vivo.
 
 ## Instalação
 
 Instruções completas em **https://tmuxlive.github.io/tmuxlive/**.
 
-| Onde | Cliente `tmuxlive` | Servidor `tmuxlive-server` | Atualização |
+| Onde | App `tmuxlive` | Servidor `tmuxlive-server` | Atualização |
 |---|---|---|---|
 | Debian/Ubuntu | `apt install tmuxlive` | `apt install tmuxlive-server` | `apt upgrade` |
 | Fedora/RHEL/openSUSE | `dnf install tmuxlive` | `dnf install tmuxlive-server` | `dnf upgrade` |
@@ -31,23 +30,35 @@ Instruções completas em **https://tmuxlive.github.io/tmuxlive/**.
 ```sh
 # servidor numa VPS, em um comando (binário que se atualiza + serviço systemd):
 curl -fsSL https://tmuxlive.github.io/tmuxlive/install.sh | sh -s -- server
+# app em qualquer Linux, sem root (binário + atalho no menu):
+curl -fsSL https://tmuxlive.github.io/tmuxlive/install.sh | sh -s -- client
 ```
+
+No Linux, o app precisa de glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12,
+Fedora 36 em diante) e de OpenGL com Wayland ou X11.
 
 ### Auto-update
 
 - **Instalação independente** (`install.sh`, MSI no Windows): o programa se
-  atualiza sozinho. O cliente verifica uma vez por dia ao abrir a TUI (a versão
-  nova vale na próxima execução); o servidor verifica a cada 6 h e se reinicia
-  quando não há terminais abertos, sem derrubar as sessões tmux.
+  atualiza sozinho. O app verifica uma vez por dia ao abrir (a versão nova vale
+  quando ele é reaberto); clicar na versão, no canto da barra de status,
+  verifica na hora. O servidor verifica a cada 6 h e se reinicia quando não há
+  terminais abertos, sem derrubar as sessões tmux.
 - **Por gerenciador de pacotes** (apt, dnf, AUR, Flatpak, Homebrew): o
   gerenciador atualiza; o programa só avisa que há versão nova. O servidor se
   reinicia sozinho depois de um `apt upgrade`/`dnf upgrade`.
-- Comando manual: `tmuxlive update` / `tmuxlive-server update`.
+- Servidor, na hora: `tmuxlive-server update`.
 - Desligar: `auto_update = false` no `client.toml`, `TMUXLIVE_NO_AUTO_UPDATE=1`
-  ou `tmuxlive-server --no-auto-update`.
+  (aceita `1`/`true`/`yes`/`on`) ou `tmuxlive-server --no-auto-update`.
 - **Segurança:** só são aceitas versões mais novas cujo `SHA256SUMS` tenha
   assinatura Ed25519 válida (chave pública embutida no binário,
   `keys/release-signing.pub`) e cujo pacote bata com o manifesto.
+
+**Vindo da v0.4 ou anterior:** o `tmuxlive` era um cliente de terminal (TUI e
+CLI) e foi substituído pelo app. Pelos gerenciadores de pacotes, a atualização
+normal já traz o app. Quem instalou com o `install.sh` precisa rodá-lo de novo
+uma vez (`… | sh -s -- client`). Os servidores salvos no `client.toml` continuam
+valendo.
 
 ### Publicar uma versão (mantenedores)
 
@@ -55,11 +66,12 @@ curl -fsSL https://tmuxlive.github.io/tmuxlive/install.sh | sh -s -- server
    cria os secrets, o tap do Homebrew, o acesso ao AUR e ativa o Pages) e
    commite `keys/release-signing.pub` e `keys/packages.asc`.
 2. Atualize `version` no `Cargo.toml` da raiz e publique a tag:
-   `git tag v0.4.0 && git push origin v0.4.0`.
+   `git tag v0.5.0 && git push origin v0.5.0`.
 
-O workflow `Release` compila Linux (x86_64/ARM, estático), macOS e Windows,
-gera deb/rpm/Arch/MSI/Flatpak, publica a release com o `SHA256SUMS` assinado,
-os repositórios no Pages, a fórmula do Homebrew e os pacotes do AUR.
+O workflow `Release` compila o servidor para Linux (x86_64/ARM, estático) e o
+app para Linux (glibc), macOS e Windows, gera deb/rpm/Arch/MSI/Flatpak, publica
+a release com o `SHA256SUMS` assinado, os repositórios no Pages, a fórmula do
+Homebrew e os pacotes do AUR.
 
 ## Compilar
 
@@ -97,7 +109,7 @@ veja `deploy/tmuxlive-server.service`.
 Por padrão, o servidor impede que `exit` (ou `Ctrl-d`) no **último shell** de
 uma sessão destrua a sessão: o shell é reiniciado no mesmo painel. Em painéis
 e janelas extras, `exit` continua fechando só aquele painel. Para encerrar uma
-sessão de propósito, use `x` na TUI ou `tmuxlive kill <sessão>`.
+sessão de propósito, use **Encerrar sessão…** no botão direito, no app.
 
 Isso é feito com `remain-on-exit on` e um hook `pane-died` no servidor tmux
 (valem para todas as sessões dele). Use `--no-exit-guard` para desligar.
@@ -106,8 +118,8 @@ Isso é feito com `remain-on-exit on` e um hook `pane-died` no servidor tmux
 `127.0.0.1`. Para acessar de fora, use uma destas opções:
 
 - **Túnel SSH** (mais simples, nada exposto):
-  `ssh -N -L 7681:127.0.0.1:7681 usuario@vps` e use `http://127.0.0.1:7681` no cliente
-- **Proxy reverso com HTTPS**: veja `deploy/nginx.conf` e use `https://...` no cliente
+  `ssh -N -L 7681:127.0.0.1:7681 usuario@vps` e use `http://127.0.0.1:7681` no app
+- **Proxy reverso com HTTPS**: veja `deploy/nginx.conf` e use `https://...` no app
 - **Cloudflare Tunnel** (HTTPS sem abrir portas na VPS): veja abaixo
 
 ### Cloudflare Tunnel
@@ -125,11 +137,7 @@ Cloudflared): instale o conector com o comando que o painel mostra
 
 **Pela linha de comando**: siga os comentários de `deploy/cloudflared/config.yml`.
 
-Depois, no cliente:
-
-```sh
-tmuxlive login https://tmux.seudominio.com
-```
+Depois, no app, adicione o servidor com a URL `https://tmux.seudominio.com`.
 
 Mantenha o servidor em `127.0.0.1` (o padrão) e feche a porta 7681 no
 firewall: o acesso passa a ser só pelo túnel. O servidor manda um ping no
@@ -139,70 +147,69 @@ inatividade da Cloudflare (~100 s).
 **Cloudflare Access (opcional, recomendado):** para que só quem tem
 credencial chegue ao servidor, crie em Zero Trust → Access um *Service Token*
 e uma aplicação *Self-hosted* para `tmux.seudominio.com` com uma policy de
-ação **Service Auth** incluindo esse token. O cliente envia os headers
-`CF-Access-Client-Id`/`CF-Access-Client-Secret` em todas as requisições:
+ação **Service Auth** incluindo esse token. No app, ao adicionar ou editar o
+servidor, preencha **Cloudflare Access** com o Client ID e o Client Secret: o
+app envia os headers `CF-Access-Client-Id`/`CF-Access-Client-Secret` em todas
+as requisições.
 
-```sh
-tmuxlive login --cf-access-client-id <id>.access https://tmux.seudominio.com
-# pede o token do TmuxLive e o Client Secret; os dois ficam no client.toml
-```
+## App (na sua máquina)
 
-Também valem `--cf-access-client-secret` ou as variáveis
-`TMUXLIVE_CF_ACCESS_CLIENT_ID`/`TMUXLIVE_CF_ACCESS_CLIENT_SECRET`. Um `login`
-sem essas opções apaga o service token salvo.
+Abra **TmuxLive** pelo menu de aplicativos (ou rode `tmuxlive`). Sem servidores
+salvos, o app mostra os três passos (instalar o servidor, expor com HTTPS,
+pegar o token) e o botão **Adicionar servidor**, que testa a conexão antes de
+salvar (ou salva mesmo assim, se o servidor estiver fora do ar agora).
 
-## Cliente (na sua máquina)
+- **O traço de conexão:** cada servidor, cada aba e a borda do terminal mostram
+  o estado do link por um traço desenhado: contínuo (seguro), aberto no meio
+  (sem HTTPS: o token trafega aberto), tracejado em movimento (conectando ou
+  reconectando) e cortado (fora do ar).
+- **Abrir:** clique numa sessão, janela ou painel; a seta só expande. Cada
+  sessão abre numa aba; fechar a aba não encerra a sessão.
+- **Conexão caída:** a aba fica, com o último quadro, e reconecta sozinha
+  (1, 2, 4, 8 e depois a cada 15 s) ou pelo botão **Reconectar agora**.
+- **Ações:** botão **⋯** ou botão direito em servidores, sessões, janelas e
+  painéis. Encerrar algo pede confirmação com o nome e o servidor, e o Enter
+  cancela.
+- **Terminal:** arraste para selecionar, duplo clique seleciona uma palavra,
+  Ctrl+Shift+C/V copia e cola, e o Ctrl+V vai para o programa. A roda do mouse
+  rola o histórico do painel (copy-mode do tmux; requer tmuxlive-server 0.5+).
 
-```sh
-install -Dm755 target/release/tmuxlive ~/.local/bin/
-tmuxlive login http://127.0.0.1:7681    # pede o token, testa e salva
-tmuxlive                                 # abre a TUI
-```
-
-A configuração fica em `client.toml` no diretório de configuração do sistema
-(`~/.config/tmuxlive` no Linux, `~/Library/Application Support/tmuxlive` no
-macOS, `%APPDATA%\tmuxlive` no Windows), com permissão 600.
-`--url`/`--token` ou `TMUXLIVE_URL`/`TMUXLIVE_TOKEN` têm prioridade sobre ela.
-
-### TUI
-
-| Tecla | Ação |
+| Atalho | Ação |
 |---|---|
-| `↑↓` / `jk` | navegar |
-| `Enter` / `a` | abrir a sessão, janela ou painel **na prévia**, ao vivo |
-| `Ctrl-q` | com a sessão aberta: voltar à lista (a sessão continua rodando) |
-| `n` / `w` | nova sessão / nova janela |
-| `s` / `v` | dividir painel em cima-embaixo / lado a lado |
-| `z` | zoom no painel |
-| `i` | enviar um comando ao painel sem entrar |
-| `r` | renomear sessão ou janela |
-| `x` | encerrar (pede confirmação) |
-| `R` | atualizar · `?` ajuda · `q` sair |
+| Ctrl+Shift+P | ir para qualquer sessão, em qualquer servidor |
+| Ctrl+Shift+T | nova sessão no servidor atual |
+| Ctrl+Shift+W | fechar a aba (a sessão continua) |
+| Ctrl+PgUp / Ctrl+PgDn | aba anterior / próxima |
+| Ctrl+Shift+= / − / 0 | fonte maior, menor, padrão |
+| F1 | ajuda |
 
-Com a sessão aberta, todas as teclas (inclusive `Ctrl-c` e o prefixo do tmux)
-vão para a sessão remota, exceto `Ctrl-q`, que volta à lista. **Não é preciso
-digitar `exit` para sair.** O detach do tmux (`Ctrl-b d`) também volta à lista.
+No macOS, use Cmd no lugar de Ctrl nos atalhos com Shift.
 
-### CLI
+A interface está em português e inglês: segue o idioma do sistema ou a escolha
+no seletor da barra de status. Os servidores, o idioma e o tamanho da fonte
+ficam em `client.toml`, no diretório de configuração do sistema
+(`~/.config/tmuxlive` no Linux, `~/Library/Application Support/tmuxlive` no
+macOS, `%APPDATA%\tmuxlive` no Windows), com permissão 600 e uma cópia da
+versão anterior em `client.toml.bak`. Se o arquivo não puder ser lido, o app
+não grava nada até ele ser corrigido. Um `client.toml` antigo (com
+`url`/`token` no topo) é convertido sozinho.
 
-```sh
-tmuxlive ls                          # árvore com IDs ($sessão @janela %painel)
-tmuxlive new deploy -c /srv/app      # cria e entra
-tmuxlive new build -d -- make -j8    # cria rodando um comando, sem entrar
-tmuxlive attach deploy               # tela cheia; sai com Ctrl-b d (ou: tmuxlive a '$3')
-tmuxlive rename deploy prod
-tmuxlive neww prod -n logs -- journalctl -f
-tmuxlive split %4 -H                 # lado a lado
-tmuxlive send %4 -e 'git pull && make'
-tmuxlive send %4 -k C-c              # nomes de teclas do tmux
-tmuxlive capture %4 -n 200           # tela + 200 linhas de histórico
-tmuxlive killp %5 · killw @2 · kill prod
-tmuxlive info
+Símbolos, CJK e ícones de Nerd Fonts usam as fontes instaladas no sistema.
+
+### Cores da barra do tmux
+
+O verde padrão da barra de status do tmux destoa do app. Um tema discreto, no `~/.tmux.conf` da VPS:
+
+```
+set -g status-style "bg=#14181f,fg=#9aa4b0"
+set -g window-status-current-style "fg=#dfe4ea,bold"
+set -g pane-active-border-style "fg=#55667c"
+set -g pane-border-style "fg=#363f4c"
 ```
 
 ## API HTTP
 
-O cliente usa esta API, e ela também pode ser chamada direto (ex.: `curl`).
+O app usa esta API, e ela também pode ser chamada direto (ex.: `curl`).
 Envie `Authorization: Bearer <token>` em todas as chamadas.
 
 ```
@@ -223,6 +230,7 @@ POST   /api/panes/{pid}/select
 POST   /api/panes/{pid}/zoom
 DELETE /api/panes/{pid}
 POST   /api/panes/{pid}/keys             {keys, literal?=true, enter?=false}
+POST   /api/panes/{pid}/scroll           {lines}  > 0 volta no histórico (copy-mode)
 GET    /api/panes/{pid}/capture          ?lines=0&escapes=false  → texto
 GET    /ws/attach/{sid}                  ?cols=&rows=  WebSocket do terminal
 ```

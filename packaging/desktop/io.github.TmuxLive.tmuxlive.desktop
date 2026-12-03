@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=TmuxLive
+GenericName=Sessões tmux remotas
+Comment=Gerencie as sessões tmux dos seus servidores
+Exec=tmuxlive
+Icon=io.github.TmuxLive.tmuxlive
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=tmux;terminal;servidor;vps;ssh;
+StartupWMClass=io.github.TmuxLive.tmuxlive

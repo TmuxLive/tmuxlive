@@ -3,57 +3,434 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TmuxLive — instalação</title>
+<title>TmuxLive: sessões tmux da sua VPS numa janela</title>
+<meta name="description" content="App de desktop para abrir, organizar e recuperar sessões tmux de várias VPS, por HTTPS, sem SSH. Instalação e guia de uso.">
+<meta name="color-scheme" content="dark">
 <style>
-  body { max-width: 52rem; margin: 2rem auto; padding: 0 1rem; font: 16px/1.55 system-ui, sans-serif; color: #1f2328; }
-  h1 { margin-bottom: .2rem; } h2 { margin-top: 2rem; border-bottom: 1px solid #d0d7de; padding-bottom: .3rem; }
-  pre { background: #f6f8fa; padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; font-size: 14px; }
-  code { font-family: ui-monospace, Menlo, Consolas, monospace; }
-  .muted { color: #59636e; }
+  :root {
+    --rail: #14181f; --field: #0e1014; --surface: #1b2029; --hover: #242b36; --selected: #2a3647;
+    --border: #363f4c; --edge: #646e7d; --focus: #55667c;
+    --text: #dfe4ea; --muted: #9aa4b0; --faint: #808a97;
+    --link: #4cc38a; --exposed: #e3a53c; --reconnect: #6aa8ff; --down: #e5655c;
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, Menlo, Consolas, monospace;
+    --rail-w: 264px; --bar-h: 36px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 56px; }
+  body { margin: 0; background: var(--field); color: var(--text); font: 15px/1.6 var(--sans); }
+  a { color: var(--reconnect); text-underline-offset: 2px; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 5px; }
+  code, kbd, pre { font-family: var(--mono); font-size: 13px; }
+  code { background: var(--surface); padding: 1px 5px; border-radius: 4px; }
+  kbd { background: var(--surface); border: 1px solid var(--edge); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  pre { position: relative; background: var(--rail); border: 1px solid var(--border); border-radius: 8px;
+        padding: 12px 14px; overflow-x: auto; line-height: 1.5; margin: 10px 0 16px; }
+  pre code { background: none; padding: 0; }
+  .copy { position: absolute; top: 8px; right: 8px; font: 12px var(--sans); color: var(--text);
+          background: var(--surface); border: 1px solid var(--edge); border-radius: 5px; padding: 2px 8px; cursor: pointer; }
+  .copy:hover { background: var(--hover); }
+
+  /* ---------- trilho ---------- */
+  .rail { position: fixed; inset: 0 auto var(--bar-h) 0; width: var(--rail-w); background: var(--rail);
+          border-right: 1px solid var(--border); padding: 14px 10px; overflow-y: auto; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px 12px; color: var(--text); text-decoration: none; }
+  .brand svg { width: 28px; height: 28px; flex: none; }
+  .brand b { font-size: 16px; font-weight: 600; }
+  .rail .label { font-size: 14px; font-weight: 400; margin: 6px 4px; color: var(--text); }
+  .rail ul { list-style: none; margin: 0; padding: 0; }
+  .rail li a { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: 5px;
+               color: var(--text); text-decoration: none; }
+  .rail li a:hover { background: var(--hover); }
+  .rail li a[aria-current="true"] { background: var(--selected); outline: 1px solid var(--edge); }
+  .rail ul ul { margin-left: 14px; border-left: 1px solid var(--border); padding-left: 6px; }
+  .rail ul ul a { color: var(--muted); min-height: 27px; font-size: 14px; }
+  .rail .mark { margin-left: auto; font-size: 12px; color: var(--faint); }
+
+  /* ---------- traço de conexão ---------- */
+  .ln { display: inline-block; width: 16px; height: 4px; flex: none; vertical-align: middle; position: relative; }
+  .ln.secure { background: var(--link); border-radius: 2px; }
+  .ln.exposed { background: linear-gradient(90deg, var(--exposed) 0 5px, transparent 5px 11px, var(--exposed) 11px); }
+  .ln.connecting, .ln.reconnecting { background: color-mix(in srgb, var(--reconnect) 30%, transparent); border-radius: 2px; overflow: hidden; }
+  .ln.connecting::after, .ln.reconnecting::after { content: ""; position: absolute; top: 0; left: 0; width: 5px; height: 4px;
+        background: var(--reconnect); border-radius: 2px; animation: travel 1.4s linear infinite; }
+  .ln.down { background: linear-gradient(90deg, var(--down) 0 6px, transparent 6px 10px, var(--down) 10px); }
+  .ln.down::after { content: ""; position: absolute; left: 7px; top: -3px; width: 2px; height: 10px; background: var(--down); transform: rotate(30deg); }
+  @keyframes travel { from { transform: translateX(-5px); } to { transform: translateX(16px); } }
+  @media (prefers-reduced-motion: reduce) { .ln.connecting::after, .ln.reconnecting::after { animation: none; left: 5px; } }
+
+  /* ---------- área central ---------- */
+  .main { margin-left: var(--rail-w); padding-bottom: var(--bar-h); }
+  .tabs { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; height: 44px; padding: 6px 12px 0;
+          background: var(--field); }
+  .tabs::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--link); }
+  .tab { display: flex; align-items: center; gap: 8px; white-space: nowrap; height: 28px; padding: 0 10px; border-radius: 5px; color: var(--muted); font-size: 14px; }
+  .tab.on { background: var(--selected); outline: 1px solid var(--muted); color: var(--text); }
+  .doc { max-width: 820px; padding: 28px 40px 64px; }
+  h1 { font-size: 30px; line-height: 1.2; font-weight: 600; margin: 8px 0 10px; }
+  .lede { font-size: 17px; color: var(--muted); max-width: 640px; margin: 0 0 22px; }
+  section { padding-top: 26px; }
+  section > h2 { font-size: 21px; font-weight: 600; margin: 0 0 6px; display: flex; align-items: center; gap: 10px; }
+  h3 { font-size: 16px; font-weight: 600; margin: 22px 0 4px; }
+  p { margin: 8px 0; }
+  .muted { color: var(--muted); } .faint { color: var(--faint); font-size: 13px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 6px; }
+  .btn { display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: 5px; text-decoration: none;
+         border: 1px solid var(--edge); background: var(--surface); color: var(--text); }
+  .btn:hover { background: var(--hover); border-color: var(--focus); }
+  .btn.primary { background: var(--link); border-color: var(--link); color: #0c1a12; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.08); }
+
+  /* ---------- miniatura do app ---------- */
+  .mock { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--field);
+          display: grid; grid-template-columns: 200px 1fr; grid-template-rows: 1fr 28px; height: 300px; margin: 8px 0 4px;
+          font-size: 13px; user-select: none; }
+  .m-rail { background: var(--rail); border-right: 1px solid var(--border); padding: 8px; grid-row: 1; }
+  .m-row { display: flex; align-items: center; gap: 7px; height: 24px; padding: 0 8px; border-radius: 5px; white-space: nowrap; }
+  .m-row.s { margin-left: 14px; color: var(--muted); } .m-row.sel { background: var(--selected); color: var(--text); }
+  .m-row .tag { margin-left: auto; font-size: 11px; color: var(--faint); }
+  .m-err { margin-left: 14px; font-size: 11px; color: var(--faint); line-height: 1.35; padding: 2px 6px 6px; }
+  .m-main { display: grid; grid-template-rows: 30px 1fr; min-width: 0; }
+  .m-tabs { display: flex; align-items: center; gap: 6px; padding: 3px 8px 0; position: relative; }
+  .m-tabs::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+                   background: repeating-linear-gradient(90deg, var(--exposed) 0 48px, transparent 48px 56px); }
+  .m-tabs .tab { height: 22px; font-size: 12px; }
+  .m-tabs .warn { margin-left: auto; font-size: 11px; color: var(--exposed); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-term { font: 12px/1.45 var(--mono); padding: 8px 10px; color: var(--text); overflow: hidden; white-space: pre; }
+  .m-term .p { color: var(--link); } .m-term .d { color: var(--faint); }
+  .m-bar { grid-column: 1 / -1; background: var(--rail); border-top: 1px solid var(--border); display: flex; align-items: center;
+           gap: 8px; padding: 0 12px; font-size: 12px; color: var(--muted); }
+  .m-bar .w { color: var(--exposed); }
+  .caption { font-size: 13px; color: var(--faint); margin: 0 0 8px; }
+
+  /* ---------- listas, tabelas, passos ---------- */
+  .legend { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+  .legend li { display: flex; align-items: baseline; gap: 12px; }
+  .legend .ln { position: relative; top: -3px; }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 12px 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 40px; margin-bottom: 14px; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; border-radius: 50%;
+        border: 1px solid var(--edge); display: grid; place-items: center; font-size: 13px; color: var(--text); }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 13px; }
+  td:first-child { white-space: nowrap; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
+  .card { background: var(--rail); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .card h3, .card h2 { margin-top: 0; font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  .note { border-left: 2px solid var(--exposed); padding: 4px 0 4px 12px; margin: 12px 0; color: var(--muted); }
+  details { background: var(--rail); border: 1px solid var(--border); border-radius: 8px; margin: 8px 0; }
+  summary { cursor: pointer; padding: 9px 14px; font-weight: 600; }
+  details > div { padding: 0 14px 10px; }
+
+  /* ---------- barra de status ---------- */
+  .status { position: fixed; left: 0; right: 0; bottom: 0; height: var(--bar-h); z-index: 3; background: var(--rail);
+            border-top: 1px solid var(--border); display: flex; align-items: center; gap: 10px; padding: 0 12px; font-size: 13px; color: var(--muted); }
+  .status .sp { margin-left: auto; }
+  .status a { color: var(--text); text-decoration: none; border: 1px solid var(--edge); border-radius: 5px; padding: 1px 9px; background: var(--surface); }
+  .status a:hover { background: var(--hover); }
+
+  @media (max-width: 860px) {
+    .rail { position: sticky; top: 0; inset: auto; width: auto; height: auto; z-index: 4; display: flex; align-items: center;
+            gap: 8px; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--border); overflow-x: auto; }
+    .brand { padding: 0 6px 0 0; } .rail .label, .rail ul ul, .rail .mark { display: none; }
+    .rail > nav > ul { display: flex; gap: 2px; } .rail li a { white-space: nowrap; }
+    .main { margin-left: 0; } .tabs { display: none; } .doc { padding: 16px 18px 64px; }
+    html { scroll-padding-top: 60px; }
+    .mock { grid-template-columns: 1fr; height: 220px; } .m-rail { display: none; }
+    .m-tabs .tab:first-child, .m-tabs .warn { display: none; }
+    .status .opt { display: none; }
+  }
 </style>
 </head>
 <body>
-<h1>TmuxLive</h1>
-<p class="muted">Versão atual: <strong>@VERSION@</strong> ·
-  <a href="https://github.com/TmuxLive/tmuxlive">código</a> ·
-  <a href="https://github.com/TmuxLive/tmuxlive/releases">releases</a></p>
 
-<p>O <code>tmuxlive-server</code> roda na VPS (Linux); o cliente <code>tmuxlive</code> roda na sua máquina.
-Todos os canais abaixo recebem atualizações automaticamente.</p>
+<aside class="rail">
+  <a class="brand" href="#inicio" aria-label="TmuxLive, início">
+    <svg viewBox="0 0 256 256" aria-hidden="true"><rect x="12" y="12" width="232" height="232" rx="44" fill="#16161a"/><rect x="12" y="12" width="232" height="232" rx="44" fill="none" stroke="#3fb950" stroke-width="10"/><polyline points="44,96 84,128 44,160" fill="none" stroke="#3fb950" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/><line x1="62" y1="188" x2="112" y2="188" stroke="#3fb950" stroke-width="18" stroke-linecap="round"/><line x1="136" y1="40" x2="136" y2="216" stroke="#2d333b" stroke-width="8"/><circle cx="200" cy="62" r="13" fill="#e5534b"/></svg>
+    <b>TmuxLive</b>
+  </a>
+  <nav aria-label="Seções">
+    <p class="label">Documentação</p>
+    <ul>
+      <li><a href="#inicio">Início</a></li>
+      <li><a href="#instalar">Instalar</a>
+        <ul><li><a href="#app">App</a></li><li><a href="#servidor">Servidor na VPS</a></li></ul></li>
+      <li><a href="#primeiros-passos">Primeiros passos</a></li>
+      <li><a href="#usar">Usar o app</a>
+        <ul><li><a href="#traco">O traço de conexão</a></li><li><a href="#sessoes">Sessões e abas</a></li>
+            <li><a href="#queda">Quedas</a></li><li><a href="#terminal">Terminal</a></li></ul></li>
+      <li><a href="#atalhos">Atalhos</a></li>
+      <li><a href="#https">HTTPS e túneis</a></li>
+      <li><a href="#config">Configuração</a></li>
+      <li><a href="#problemas">Problemas comuns</a></li>
+      <li><a href="#verificacao">Verificação</a></li>
+    </ul>
+  </nav>
+</aside>
 
-<h2>Servidor (VPS Linux)</h2>
-<p>Binário que se atualiza sozinho (verifica assinatura) + serviço systemd do usuário:</p>
-<pre><code>curl -fsSL @URL@/install.sh | sh -s -- server</code></pre>
-<p>Ou pelos repositórios apt/dnf/AUR abaixo (pacote <code>tmuxlive-server</code>).</p>
+<div class="main">
+  <div class="tabs" aria-hidden="true"><span class="tab on"><span class="ln secure"></span>tmuxlive · documentação</span></div>
 
-<h2>Debian / Ubuntu (apt)</h2>
-<pre><code>curl -fsSL @URL@/packages.asc | sudo gpg --dearmor -o /usr/share/keyrings/tmuxlive.gpg
+  <main class="doc">
+  <section id="inicio">
+    <h1>Suas sessões tmux da VPS, numa janela.</h1>
+    <p class="lede">O TmuxLive é um app de desktop que conecta em uma ou várias VPS por HTTPS, sem SSH, e abre cada
+      sessão tmux numa aba. Se a conexão cair, a sessão continua rodando no servidor e a aba reconecta sozinha.</p>
+
+    <div class="mock" role="img" aria-label="A janela do TmuxLive: trilho de servidores à esquerda, uma aba aberta com aviso de conexão sem HTTPS e o terminal da sessão.">
+      <div class="m-rail">
+        <div class="m-row"><span class="ln secure"></span>prod <span class="tag">padrão</span></div>
+        <div class="m-row s">backup</div>
+        <div class="m-row s">deploy <span class="tag">aberta</span></div>
+        <div class="m-row"><span class="ln exposed"></span>lab</div>
+        <div class="m-row s sel">build <span class="tag">aberta</span></div>
+        <div class="m-row"><span class="ln down"></span><span class="muted">fora-do-ar</span></div>
+        <div class="m-err">Fora do ar · nova tentativa em 8 s<br>Endereço não encontrado. Confira a URL do servidor.</div>
+      </div>
+      <div class="m-main">
+        <div class="m-tabs"><span class="tab"><span class="ln secure"></span>prod · deploy</span><span class="tab on"><span class="ln exposed"></span>lab · build</span><span class="warn">Sem HTTPS: o token trafega aberto</span></div>
+<div class="m-term"><span class="p">build$</span> cargo build --release
+<span class="d">   Compiling tmuxlive v@VERSION@</span>
+<span class="d">    Finished `release` profile [optimized]</span>
+<span class="p">build$</span> ▍</div>
+      </div>
+      <div class="m-bar"><span class="ln exposed"></span><span style="color:var(--text)">lab · build</span><span class="w">Sem HTTPS</span><span style="margin-left:auto">Português ▾</span></div>
+    </div>
+    <p class="caption">A mesma janela em uso: o traço ao lado de cada nome mostra o estado da conexão.</p>
+
+    <div class="cta">
+      <a class="btn primary" href="#instalar">Instalar</a>
+      <a class="btn" href="#primeiros-passos">Primeiros passos</a>
+      <a class="btn" href="https://github.com/TmuxLive/tmuxlive">Código no GitHub</a>
+    </div>
+
+    <div class="grid2">
+      <div class="card"><h2>Vários servidores</h2><p class="muted">Todas as VPS no mesmo trilho, com o estado de cada uma. A busca rápida acha qualquer sessão em qualquer servidor.</p></div>
+      <div class="card"><h2>Nada se perde numa queda</h2><p class="muted">A aba guarda o último quadro, mostra a contagem da reconexão e volta sozinha. Fechar a aba não encerra a sessão.</p></div>
+      <div class="card"><h2>Seguro por padrão</h2><p class="muted">O servidor só escuta em localhost; o acesso é por túnel HTTPS. Salvar uma conexão sem HTTPS pede confirmação explícita.</p></div>
+      <div class="card"><h2>Português e inglês</h2><p class="muted">Segue o idioma do sistema, ou o que você escolher na barra de status. Atualiza sozinho, com pacotes assinados.</p></div>
+    </div>
+  </section>
+
+  <section id="instalar">
+    <h2>Instalar</h2>
+    <p class="muted">Versão atual: <strong style="color:var(--text)">@VERSION@</strong>. Dois programas: o app <code>tmuxlive</code> na sua máquina
+      (Linux, macOS, Windows) e o <code>tmuxlive-server</code> na VPS (Linux). Todos os canais abaixo recebem atualizações automaticamente.</p>
+
+    <h3 id="app">App</h3>
+    <p><strong>Qualquer Linux</strong>, sem root, com atalho no menu (glibc 2.35+):</p>
+    <pre><code>curl -fsSL @URL@/install.sh | sh -s -- client</code></pre>
+    <details><summary>Debian e Ubuntu (apt)</summary><div>
+    <pre><code>curl -fsSL @URL@/packages.asc | sudo gpg --dearmor -o /usr/share/keyrings/tmuxlive.gpg
 echo "deb [signed-by=/usr/share/keyrings/tmuxlive.gpg] @URL@/apt stable main" \
   | sudo tee /etc/apt/sources.list.d/tmuxlive.list
-sudo apt update && sudo apt install tmuxlive        # ou tmuxlive-server</code></pre>
+sudo apt update &amp;&amp; sudo apt install tmuxlive</code></pre></div></details>
+    <details><summary>Fedora, RHEL e openSUSE (dnf, zypper)</summary><div>
+    <pre><code>sudo curl -fsSL -o /etc/yum.repos.d/tmuxlive.repo @URL@/tmuxlive.repo
+sudo dnf install tmuxlive
+# openSUSE: sudo zypper addrepo @URL@/tmuxlive.repo &amp;&amp; sudo zypper install tmuxlive</code></pre></div></details>
+    <details><summary>Arch Linux (AUR)</summary><div><pre><code>yay -S tmuxlive-bin</code></pre></div></details>
+    <details><summary>Flatpak</summary><div>
+    <pre><code>flatpak remote-add --if-not-exists --user tmuxlive @URL@/tmuxlive.flatpakrepo
+flatpak install --user tmuxlive io.github.TmuxLive.tmuxlive</code></pre></div></details>
+    <details><summary>macOS (Homebrew)</summary><div><pre><code>brew install tmuxlive/tap/tmuxlive</code></pre></div></details>
+    <details><summary>Windows</summary><div><p>Baixe o <code>.msi</code> da <a href="https://github.com/TmuxLive/tmuxlive/releases/latest">última release</a>.
+      O instalador é por usuário (não pede administrador) e cria o atalho <strong>TmuxLive</strong> no Menu Iniciar.</p></div></details>
 
-<h2>Fedora / RHEL / openSUSE (dnf, zypper)</h2>
-<pre><code>sudo curl -fsSL -o /etc/yum.repos.d/tmuxlive.repo @URL@/tmuxlive.repo
-sudo dnf install tmuxlive                           # ou tmuxlive-server
-# openSUSE: sudo zypper addrepo @URL@/tmuxlive.repo && sudo zypper install tmuxlive</code></pre>
+    <h3 id="servidor">Servidor na VPS</h3>
+    <p>Instale como o <strong>mesmo usuário</strong> dono das sessões tmux. O script instala o binário, que se atualiza sozinho
+      (verificando a assinatura), e um serviço systemd do usuário:</p>
+    <pre><code>curl -fsSL @URL@/install.sh | sh -s -- server</code></pre>
+    <p class="muted">Também nos repositórios apt, dnf e AUR, como <code>tmuxlive-server</code> (AUR: <code>tmuxlive-server-bin</code>).</p>
+  </section>
 
-<h2>Arch Linux (AUR)</h2>
-<pre><code>yay -S tmuxlive-bin                                 # ou tmuxlive-server-bin</code></pre>
+  <section id="primeiros-passos">
+    <h2>Primeiros passos</h2>
+    <p class="muted">Sem servidores salvos, o app mostra estes mesmos passos e o botão <strong style="color:var(--text)">Adicionar servidor</strong>.</p>
+    <ol class="steps">
+      <li><strong>Instale o servidor na VPS</strong>, como mostrado <a href="#servidor">acima</a>. Ele escuta só em <code>127.0.0.1:7681</code>.</li>
+      <li><strong>Exponha com HTTPS.</strong> Use um Cloudflare Tunnel, um proxy reverso ou um túnel SSH (<a href="#https">veja como</a>).
+        Não abra a porta 7681 na internet.</li>
+      <li><strong>Pegue o token de acesso</strong> na VPS:
+        <pre><code>cat ~/.config/tmuxlive/token</code></pre></li>
+      <li><strong>Adicione o servidor no app:</strong> clique em <strong>+</strong> no topo do trilho, informe a URL
+        (por exemplo <code>https://tmux.seudominio.com</code>) e o token. <strong>Testar e salvar</strong> confere a conexão antes de salvar.
+        O nome é opcional: sem nome, ele vem da URL.</li>
+      <li><strong>Abra uma sessão:</strong> clique numa sessão do trilho ou do cartão <em>Abrir uma sessão</em>, ou crie uma com <strong>+</strong> ao lado do servidor.</li>
+    </ol>
+  </section>
 
-<h2>Flatpak (cliente)</h2>
-<pre><code>flatpak remote-add --if-not-exists --user tmuxlive @URL@/tmuxlive.flatpakrepo
-flatpak install --user tmuxlive io.github.TmuxLive.tmuxlive
-flatpak run io.github.TmuxLive.tmuxlive</code></pre>
+  <section id="usar">
+    <h2>Usar o app</h2>
 
-<h2>macOS (Homebrew)</h2>
-<pre><code>brew install tmuxlive/tap/tmuxlive</code></pre>
+    <h3 id="traco">O traço de conexão</h3>
+    <p>Cada servidor no trilho, cada aba e a borda do terminal mostram o estado da conexão pelo mesmo traço, sempre com o texto ao lado ou na dica:</p>
+    <ul class="legend">
+      <li><span class="ln secure"></span><span><strong>Conexão segura</strong> <span class="muted">· traço contínuo: HTTPS ou localhost.</span></span></li>
+      <li><span class="ln exposed"></span><span><strong>Sem HTTPS</strong> <span class="muted">· traço aberto no meio, e borda tracejada em âmbar no terminal: o token trafega aberto na rede.</span></span></li>
+      <li><span class="ln connecting"></span><span><strong>Conectando… / Reconectando…</strong> <span class="muted">· um segmento percorre o traço.</span></span></li>
+      <li><span class="ln down"></span><span><strong>Fora do ar</strong> <span class="muted">· traço cortado, com a causa provável e a contagem da próxima tentativa.</span></span></li>
+    </ul>
 
-<h2>Windows</h2>
-<p>Baixe o <code>.msi</code> da <a href="https://github.com/TmuxLive/tmuxlive/releases/latest">última release</a>.
-O instalador é por usuário (não pede administrador) e o <code>tmuxlive</code> se atualiza sozinho.</p>
+    <h3 id="sessoes">Sessões, janelas, painéis e abas</h3>
+    <ul>
+      <li><strong>Abrir:</strong> clique numa sessão, janela ou painel no trilho; a seta só expande. Cada sessão abre numa aba, já pronta para digitar.</li>
+      <li><strong>Busca rápida:</strong> <kbd>Ctrl+Shift+P</kbd> procura sessões em todos os servidores; <kbd>↑</kbd> <kbd>↓</kbd> escolhem e <kbd>Enter</kbd> abre.</li>
+      <li><strong>Fechar a aba não encerra a sessão.</strong> O aviso "Aba fechada · … continua rodando" traz o botão <strong>Reabrir</strong>.</li>
+      <li><strong>Ações:</strong> o botão <strong>⋯</strong> (ou o botão direito) em servidores, sessões, janelas e painéis: nova sessão ou janela, renomear,
+        dividir e ampliar painéis, enviar um comando, tornar um servidor padrão. Encerrar algo pede confirmação com o nome e o servidor, e o <kbd>Enter</kbd> cancela.</li>
+      <li><strong>Servidor padrão:</strong> recebe as sessões novas do <kbd>Ctrl+Shift+T</kbd> quando não há aba aberta.</li>
+    </ul>
 
-<h2>Verificação</h2>
-<p>Os repositórios são assinados com a chave GPG <a href="packages.asc">packages.asc</a>.
-Cada release traz <code>SHA256SUMS</code> assinado com Ed25519; o auto-update recusa qualquer pacote sem assinatura válida.</p>
+    <h3 id="queda">Quando a conexão cai</h3>
+    <p>A aba fica no lugar com o último quadro esmaecido, e uma faixa avisa: <em>"Conexão perdida. A sessão continua rodando no servidor."</em>
+      O app tenta de novo depois de 1, 2, 4 e 8 segundos, e então a cada 15 s. Você pode usar <strong>Reconectar agora</strong> a qualquer momento.
+      Na volta, o aviso confirma: <em>"reconectada; nada foi perdido"</em>. Enquanto a conexão está caída, o que você digita não chega ao servidor.</p>
+    <p>Um servidor fora do ar continua no trilho com a última árvore conhecida. A causa aparece em linguagem simples (por exemplo, <em>"Endereço não encontrado. Confira a URL do servidor."</em>);
+      clique nela para ver a mensagem técnica.</p>
+
+    <h3 id="terminal">Terminal</h3>
+    <ul>
+      <li>Arraste para selecionar; duplo clique seleciona uma palavra. <kbd>Ctrl+Shift+C</kbd> copia e <kbd>Ctrl+Shift+V</kbd> cola (também <kbd>Shift+Insert</kbd>).</li>
+      <li><kbd>Ctrl+V</kbd> vai para o programa no terminal, como em qualquer terminal.</li>
+      <li>A roda do mouse rola o histórico do painel. Com <code>set -g mouse on</code> no tmux, cliques e a roda vão para o tmux e os programas.</li>
+      <li>Para trocar de painel, clique nele no trilho ou use o prefixo do tmux.</li>
+      <li>Fonte com <kbd>Ctrl+Shift+=</kbd> / <kbd>−</kbd> / <kbd>0</kbd> ou pelos botões <strong>A−</strong> <strong>A+</strong> da barra de status. Símbolos, CJK e ícones de Nerd Fonts usam as fontes do sistema.</li>
+    </ul>
+  </section>
+
+  <section id="atalhos">
+    <h2>Atalhos</h2>
+    <p class="muted">No macOS, use <kbd>Cmd</kbd> no lugar de <kbd>Ctrl</kbd> nos atalhos com Shift. <kbd>F1</kbd> mostra esta lista no app.</p>
+    <table>
+      <thead><tr><th>Atalho</th><th>Ação</th></tr></thead>
+      <tbody>
+        <tr><th colspan="2">Sessões e abas</th></tr>
+        <tr><td><kbd>Ctrl+Shift+P</kbd></td><td>Ir para qualquer sessão</td></tr>
+        <tr><td><kbd>Ctrl+Shift+T</kbd></td><td>Nova sessão no servidor atual</td></tr>
+        <tr><td><kbd>Ctrl+Shift+R</kbd></td><td>Renomear a sessão da aba</td></tr>
+        <tr><td><kbd>Ctrl+Shift+W</kbd></td><td>Fechar a aba (a sessão continua)</td></tr>
+        <tr><td><kbd>Ctrl+PgUp</kbd> / <kbd>Ctrl+PgDn</kbd></td><td>Aba anterior / próxima</td></tr>
+        <tr><td><kbd>Ctrl+Shift+E</kbd></td><td>Ir para a lista de servidores (Tab percorre, Enter abre)</td></tr>
+        <tr><th colspan="2">Painéis e janelas</th></tr>
+        <tr><td><kbd>Ctrl+Shift+D</kbd> / <kbd>Ctrl+Shift+S</kbd></td><td>Dividir o painel: lado a lado / em cima e embaixo</td></tr>
+        <tr><td><kbd>Ctrl+Shift+N</kbd></td><td>Nova janela na sessão da aba</td></tr>
+        <tr><td><kbd>Ctrl+Shift+Z</kbd></td><td>Ampliar ou restaurar o painel</td></tr>
+        <tr><td><kbd>Ctrl+Shift+K</kbd></td><td>Enviar um comando ao painel</td></tr>
+        <tr><th colspan="2">Texto e ajuda</th></tr>
+        <tr><td><kbd>Ctrl+Shift+C</kbd> / <kbd>Ctrl+Shift+V</kbd></td><td>Copiar a seleção / colar</td></tr>
+        <tr><td><kbd>Ctrl+Shift+=</kbd> / <kbd>−</kbd> / <kbd>0</kbd></td><td>Fonte maior, menor, padrão</td></tr>
+        <tr><td><kbd>F1</kbd></td><td>Abrir e fechar a ajuda</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="https">
+    <h2>HTTPS e túneis</h2>
+    <p class="note">Quem tem o token tem um shell na VPS. O servidor escuta só em <code>127.0.0.1</code>; para acessar de fora, use uma destas opções.</p>
+    <div class="grid2">
+      <div class="card"><h3>Cloudflare Tunnel</h3><p class="muted">HTTPS sem abrir portas. Requer um domínio na Cloudflare.</p></div>
+      <div class="card"><h3>Proxy reverso</h3><p class="muted">nginx ou Caddy com certificado, apontando para <code>127.0.0.1:7681</code> (exemplo em <code>deploy/nginx.conf</code>).</p></div>
+      <div class="card"><h3>Túnel SSH</h3><p class="muted">O mais simples; nada fica exposto. Use <code>http://127.0.0.1:7681</code> no app.</p></div>
+    </div>
+    <h3>Cloudflare Tunnel</h3>
+    <p>No painel Zero Trust → Networks → Tunnels → <em>Create a tunnel</em> (tipo Cloudflared), instale o conector com o comando mostrado
+      e, em <em>Public Hostname</em>, aponte <code>tmux.seudominio.com</code> para <code>HTTP</code> → <code>127.0.0.1:7681</code>.
+      No app, use <code>https://tmux.seudominio.com</code>. O servidor mantém o terminal vivo com um ping a cada 30 s, abaixo do limite de inatividade da Cloudflare.</p>
+    <p><strong>Cloudflare Access (opcional, recomendado):</strong> crie um <em>Service Token</em> e uma aplicação <em>Self-hosted</em> com uma policy
+      <strong>Service Auth</strong>. No diálogo do servidor, abra <strong>Cloudflare Access</strong> e preencha o Client ID e o Client Secret.</p>
+    <h3>Túnel SSH</h3>
+    <pre><code>ssh -N -L 7681:127.0.0.1:7681 usuario@vps</code></pre>
+    <p class="muted">Endereços de loopback (<code>localhost</code>, <code>127.0.0.0/8</code>, <code>::1</code>) contam como conexão segura.
+      Qualquer outro <code>http://</code> aparece como <span style="color:var(--exposed)">Sem HTTPS</span> e só é salvo depois de você confirmar que entende o risco.</p>
+  </section>
+
+  <section id="config">
+    <h2>Configuração</h2>
+    <p>Servidores, idioma e tamanho da fonte ficam em <code>client.toml</code>, com permissão 600 e uma cópia da versão anterior em <code>client.toml.bak</code>:</p>
+    <table>
+      <tbody>
+        <tr><td>Linux</td><td><code>~/.config/tmuxlive/client.toml</code></td></tr>
+        <tr><td>macOS</td><td><code>~/Library/Application Support/tmuxlive/client.toml</code></td></tr>
+        <tr><td>Windows</td><td><code>%APPDATA%\tmuxlive\client.toml</code></td></tr>
+      </tbody>
+    </table>
+    <p class="muted">Se o arquivo não puder ser lido, o app não grava nada até ele ser corrigido, para não perder os servidores salvos.</p>
+    <h3>Servidor</h3>
+    <table>
+      <thead><tr><th>Opção</th><th>Variável</th><th>Padrão</th></tr></thead>
+      <tbody>
+        <tr><td><code>--bind</code></td><td><code>TMUXLIVE_BIND</code></td><td><code>127.0.0.1:7681</code></td></tr>
+        <tr><td><code>--token-file</code></td><td><code>TMUXLIVE_TOKEN_FILE</code></td><td><code>~/.config/tmuxlive/token</code> pelo serviço</td></tr>
+        <tr><td><code>--socket</code></td><td><code>TMUXLIVE_SOCKET</code></td><td>socket padrão do tmux</td></tr>
+        <tr><td><code>--no-exit-guard</code></td><td><code>TMUXLIVE_NO_EXIT_GUARD</code></td><td>proteção ligada</td></tr>
+        <tr><td><code>--no-auto-update</code></td><td><code>TMUXLIVE_NO_AUTO_UPDATE</code></td><td>auto-update ligado</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Proteção contra <code>exit</code>:</strong> por padrão, <code>exit</code> ou <kbd>Ctrl+D</kbd> no último shell de uma sessão reinicia o shell em vez de destruir a sessão.
+      Para encerrar de propósito, use <strong>Encerrar sessão…</strong> no app.</p>
+    <h3>Cores da barra do tmux</h3>
+    <p class="muted">Para a barra do tmux combinar com o app, no <code>~/.tmux.conf</code> da VPS:</p>
+    <pre><code>set -g status-style "bg=#14181f,fg=#9aa4b0"
+set -g window-status-current-style "fg=#dfe4ea,bold"
+set -g pane-active-border-style "fg=#55667c"
+set -g pane-border-style "fg=#363f4c"</code></pre>
+  </section>
+
+  <section id="problemas">
+    <h2>Problemas comuns</h2>
+    <p class="muted">O app mostra estas mensagens no trilho e no diálogo do servidor. Clique na causa para ver a mensagem técnica.</p>
+    <table>
+      <thead><tr><th>Mensagem</th><th>O que fazer</th></tr></thead>
+      <tbody>
+        <tr><td>O servidor não respondeu</td><td>Veja se o <code>tmuxlive-server</code> e o túnel (ou o proxy) estão rodando na VPS: <code>systemctl --user status tmuxlive-server</code>.</td></tr>
+        <tr><td>Endereço não encontrado</td><td>Confira a URL do servidor (o nome do domínio ou do túnel).</td></tr>
+        <tr><td>A conexão segura falhou</td><td>Confira o certificado do proxy ou do túnel.</td></tr>
+        <tr><td>Token recusado</td><td>Copie de novo: <code>cat ~/.config/tmuxlive/token</code>, e edite o servidor.</td></tr>
+        <tr><td>Protegido pelo Cloudflare Access</td><td>Edite o servidor e preencha o service token (Client ID e Client Secret).</td></tr>
+        <tr><td>502 Bad Gateway</td><td>O túnel funciona, mas o servidor não está rodando na porta configurada.</td></tr>
+        <tr><td>tmuxlive-server antigo</td><td>Atualize o servidor; ele também se atualiza sozinho a cada 6 h.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="verificacao">
+    <h2>Verificação</h2>
+    <p>Os repositórios são assinados com a chave GPG <a href="packages.asc">packages.asc</a>. Cada release traz <code>SHA256SUMS</code>
+      assinado com Ed25519, e o auto-update recusa qualquer pacote sem assinatura válida.</p>
+  </section>
+  </main>
+</div>
+
+<footer class="status">
+  <span class="ln secure"></span><span style="color:var(--text)">TmuxLive @VERSION@</span><span class="opt">Conexão segura</span>
+  <span class="sp"></span>
+  <a href="https://github.com/TmuxLive/tmuxlive/releases">Releases</a>
+  <a href="https://github.com/TmuxLive/tmuxlive">Código</a>
+</footer>
+
+<script>
+  // botão Copiar nos blocos de código
+  for (const pre of document.querySelectorAll("pre")) {
+    const b = document.createElement("button");
+    b.className = "copy"; b.type = "button"; b.textContent = "Copiar";
+    b.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(pre.querySelector("code").innerText); b.textContent = "Copiado"; }
+      catch { b.textContent = "Selecione e copie"; }
+      setTimeout(() => (b.textContent = "Copiar"), 1600);
+    });
+    pre.appendChild(b);
+  }
+  // a seção visível fica selecionada no trilho, como a sessão da aba ativa
+  const links = [...document.querySelectorAll(".rail > nav > ul > li > a")];
+  const io = new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) {
+      for (const a of links) a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + e.target.id);
+      for (const a of links) if (a.hasAttribute("aria-current")) a.setAttribute("aria-current", "true");
+    }
+  }, { rootMargin: "-45% 0px -50% 0px" });
+  for (const s of document.querySelectorAll("main > section")) io.observe(s);
+</script>
 </body>
 </html>

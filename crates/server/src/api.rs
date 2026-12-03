@@ -10,7 +10,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::json;
 
-use tmuxlive_proto::{Created, ErrorBody, Info, Keys, NewSession, NewWindow, Rename, Split};
+use tmuxlive_proto::{Created, ErrorBody, Info, Keys, NewSession, NewWindow, Rename, Scroll, Split};
 
 use crate::{AppState, auth, terminal, tmux::TmuxError};
 
@@ -70,6 +70,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/panes/{pid}/split", post(split_pane))
         .route("/api/panes/{pid}/select", post(select_pane))
         .route("/api/panes/{pid}/zoom", post(zoom_pane))
+        .route("/api/panes/{pid}/scroll", post(scroll_pane))
         .route("/api/panes/{pid}/keys", post(send_keys))
         .route("/api/panes/{pid}/capture", get(capture_pane))
         .route("/ws/attach/{sid}", get(attach))
@@ -176,6 +177,11 @@ async fn select_pane(State(st): State<AppState>, Path(pid): Path<u32>) -> ApiRes
 
 async fn zoom_pane(State(st): State<AppState>, Path(pid): Path<u32>) -> ApiResult {
     st.tmux.zoom_pane(pid).await?;
+    done()
+}
+
+async fn scroll_pane(State(st): State<AppState>, Path(pid): Path<u32>, Json(b): Json<Scroll>) -> ApiResult {
+    st.tmux.scroll_pane(pid, b.lines).await?;
     done()
 }
 

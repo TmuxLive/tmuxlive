@@ -1,0 +1,2882 @@
+//! Janela principal: servidores e suas sessões no trilho lateral, terminais
+//! abertos em abas na área central, estado do link na barra de status.
+//!
+//! Toda chamada de rede roda no runtime tokio; os resultados voltam por um
+//! canal (`Msg`) e são aplicados no início de cada quadro.
+
+use std::{
+    collections::HashSet,
+    future::Future,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+
+use anyhow::Result;
+use eframe::egui::{self, FontId, Key, Modifiers, RichText};
+use tmuxlive_client::{
+    api::Client,
+    config::{self, Config, Server},
+    errors::{self, Explained},
+    i18n::{self, Lang},
+    live::{Live, LiveEvent},
+    t,
+};
+use tmuxlive_proto::{Keys, NewSession, NewWindow, Split, TreeSession};
+
+use crate::{
+    term::{self, Selection},
+    theme::{self, FAINT, Icon, Link, MUTED, TEXT},
+};
+
+/// Ações coletadas durante o desenho e aplicadas depois (o desenho só lê o estado).
+type Todo = Vec<Box<dyn FnOnce(&mut DesktopApp)>>;
+
+const REFRESH_ONLINE: Duration = Duration::from_secs(3);
+const REFRESH_OFFLINE: Duration = Duration::from_secs(15);
+const NOTICE_OK: Duration = Duration::from_secs(5);
+/// Espera entre tentativas de reconectar um terminal, em segundos.
+const BACKOFF: [u64; 5] = [1, 2, 4, 8, 15];
+const FONT_DEFAULT: f32 = 14.0;
+/// A partir daqui, o trilho lateral ganha um filtro.
+const FILTER_FROM: usize = 6;
+
+const INSTALL_CMD: &str = "curl -fsSL https://tmuxlive.github.io/tmuxlive/install.sh | sh -s -- server";
+const TOKEN_CMD: &str = "cat ~/.config/tmuxlive/token";
+const DOCS_URL: &str = "https://github.com/TmuxLive/tmuxlive#readme";
+
+enum Conn {
+    Connecting,
+    Online,
+    Offline(Explained),
+}
+
+struct ServerView {
+    server: Server,
+    client: Option<Client>,
+    /// HTTPS ou loopback: o token não trafega aberto.
+    secure: bool,
+    conn: Conn,
+    tree: Vec<TreeSession>,
+    last: Option<Instant>,
+    loading: bool,
+    /// Muda quando o servidor é editado, para descartar respostas antigas.
+    generation: u64,
+}
+
+impl ServerView {
+    fn link(&self) -> Link {
+        match self.conn {
+            Conn::Connecting => Link::Connecting,
+            Conn::Offline(_) => Link::Down,
+            Conn::Online if self.secure => Link::Secure,
+            Conn::Online => Link::Exposed,
+        }
+    }
+
+    /// Segundos até a próxima tentativa automática de um servidor fora do ar.
+    fn retry_in(&self) -> u64 {
+        let elapsed = self.last.map_or(REFRESH_OFFLINE, |t| t.elapsed());
+        REFRESH_OFFLINE.saturating_sub(elapsed).as_secs() + 1
+    }
+
+    fn online(&self) -> bool {
+        matches!(self.conn, Conn::Online)
+    }
+}
+
+enum TabState {
+    Connecting,
+    Live,
+    Reconnecting { attempt: u32, at: Instant, reason: String },
+}
+
+struct Tab {
+    id: u64,
+    server: String,
+    sid: u32,
+    name: String,
+    live: Live,
+    /// Identifica a conexão atual nos eventos do terminal.
+    conn_gen: u64,
+    /// Nova conexão tentando substituir a que caiu (a antiga fica na tela).
+    pending: Option<(u64, Live)>,
+    state: TabState,
+    sel: Selection,
+}
+
+enum Msg {
+    Info {
+        server: String,
+        generation: u64,
+        result: Result<(), Explained>,
+    },
+    Tree {
+        server: String,
+        generation: u64,
+        result: Result<Vec<TreeSession>, Explained>,
+    },
+    /// Fim de uma ação (criar, renomear, encerrar...). `open` abre a sessão criada.
+    Done {
+        server: String,
+        result: Result<String, Explained>,
+        open: Option<u32>,
+    },
+    /// Teste do diálogo de servidor.
+    Tested {
+        result: Result<Server, Explained>,
+    },
+    /// Verificação de atualização (`manual`: pedida pelo usuário).
+    Update {
+        manual: bool,
+        result: Result<Option<String>, Explained>,
+    },
+    Live(LiveEvent),
+}
+
+#[derive(Clone)]
+enum Action {
+    NewSession,
+    NewWindow(u32),
+    RenameSession(u32),
+    RenameWindow(u32),
+    SendCommand(u32),
+    KillSession(u32),
+    KillWindow(u32),
+    KillPane(u32),
+    RemoveServer,
+}
+
+enum Dialog {
+    Server {
+        /// Nome original quando editando um servidor existente.
+        editing: Option<String>,
+        form: Server,
+        busy: bool,
+        error: Option<Explained>,
+        reveal: bool,
+        focus: bool,
+        /// Confirmação explícita para salvar um servidor sem HTTPS.
+        ack_http: bool,
+        /// URL salva (editando): a confirmação já dada vale enquanto ela não mudar.
+        orig_url: String,
+    },
+    Input {
+        server: String,
+        title: String,
+        label: String,
+        button: String,
+        value: String,
+        action: Action,
+        focus: bool,
+        /// Erro de validação, mostrado no próprio diálogo.
+        error: Option<String>,
+    },
+    Confirm {
+        server: String,
+        title: String,
+        body: String,
+        button: String,
+        action: Action,
+    },
+    Palette {
+        query: String,
+        selected: usize,
+    },
+}
+
+struct Notice {
+    text: String,
+    detail: Option<String>,
+    error: bool,
+    at: Instant,
+    /// Aba fechada que pode ser reaberta pelo próprio aviso.
+    reopen: Option<(String, u32)>,
+}
+
+pub struct DesktopApp {
+    rt: tokio::runtime::Handle,
+    ctx: egui::Context,
+    tx: mpsc::Sender<Msg>,
+    rx: mpsc::Receiver<Msg>,
+    live_tx: tokio::sync::mpsc::UnboundedSender<LiveEvent>,
+    cfg: Config,
+    /// O `client.toml` não pôde ser lido: nada é gravado até resolver.
+    config_error: Option<Explained>,
+    servers: Vec<ServerView>,
+    tabs: Vec<Tab>,
+    active: Option<u64>,
+    next_id: u64,
+    dialog: Option<Dialog>,
+    notice: Option<Notice>,
+    font: FontId,
+    focus_terminal: bool,
+    terminal_focused: bool,
+    update_notice: Option<String>,
+    checking_update: bool,
+    help_open: bool,
+    filter: String,
+    warned_old_server: HashSet<String>,
+    /// Pedido para levar o foco do teclado ao trilho (Ctrl+Shift+E).
+    focus_rail: bool,
+}
+
+impl DesktopApp {
+    pub fn new(cc: &eframe::CreationContext<'_>, rt: tokio::runtime::Handle) -> Self {
+        let ctx = cc.egui_ctx.clone();
+        theme::apply(&ctx);
+        crate::fonts::install(&ctx);
+        let (tx, rx) = mpsc::channel();
+
+        // eventos dos terminais → canal da interface, acordando a janela
+        let (live_tx, mut live_rx) = tokio::sync::mpsc::unbounded_channel::<LiveEvent>();
+        {
+            let (tx, ctx) = (tx.clone(), ctx.clone());
+            rt.spawn(async move {
+                while let Some(ev) = live_rx.recv().await {
+                    if !matches!(ev, LiveEvent::Output) && tx.send(Msg::Live(ev)).is_err() {
+                        break;
+                    }
+                    ctx.request_repaint();
+                }
+            });
+        }
+
+        let (cfg, config_error) = match config::load() {
+            Ok(c) => (c, None),
+            Err(e) => (Config::default(), Some(errors::explain(&e))),
+        };
+        let font = FontId::monospace(cfg.font_size.unwrap_or(FONT_DEFAULT).clamp(9.0, 28.0));
+        let mut app = Self {
+            rt,
+            ctx,
+            tx,
+            rx,
+            live_tx,
+            servers: Vec::new(),
+            cfg,
+            config_error,
+            tabs: Vec::new(),
+            active: None,
+            next_id: 1,
+            dialog: None,
+            notice: None,
+            font,
+            focus_terminal: false,
+            terminal_focused: false,
+            update_notice: None,
+            checking_update: false,
+            help_open: false,
+            filter: String::new(),
+            warned_old_server: HashSet::new(),
+            focus_rail: false,
+        };
+        let list = app.cfg.servers.clone();
+        for s in list {
+            app.add_view(s);
+        }
+        // verificação automática (no máximo uma vez por dia)
+        app.spawn(async {
+            Msg::Update {
+                manual: false,
+                result: Ok(tmuxlive_client::update::background().await),
+            }
+        });
+        app
+    }
+
+    // ---------- Utilidades ----------
+
+    fn ok(&mut self, text: impl Into<String>) {
+        self.notice = Some(Notice {
+            text: text.into(),
+            detail: None,
+            error: false,
+            at: Instant::now(),
+            reopen: None,
+        });
+    }
+
+    fn fail(&mut self, text: impl Into<String>, detail: Option<String>) {
+        self.notice = Some(Notice {
+            text: text.into(),
+            detail,
+            error: true,
+            at: Instant::now(),
+            reopen: None,
+        });
+    }
+
+    fn fail_explained(&mut self, prefix: &str, e: &Explained) {
+        let text = if prefix.is_empty() {
+            e.summary.clone()
+        } else {
+            format!("{prefix} · {}", e.summary)
+        };
+        self.fail(text, (e.detail != e.summary).then(|| e.detail.clone()));
+    }
+
+    fn spawn<F>(&self, fut: F)
+    where
+        F: Future<Output = Msg> + Send + 'static,
+    {
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        self.rt.spawn(async move {
+            let _ = tx.send(fut.await);
+            ctx.request_repaint();
+        });
+    }
+
+    fn view(&self, name: &str) -> Option<&ServerView> {
+        self.servers.iter().find(|v| v.server.name == name)
+    }
+
+    fn view_mut(&mut self, name: &str) -> Option<&mut ServerView> {
+        self.servers.iter_mut().find(|v| v.server.name == name)
+    }
+
+    fn client(&self, name: &str) -> Option<Client> {
+        self.view(name).and_then(|v| v.client.clone())
+    }
+
+    fn active_tab(&self) -> Option<&Tab> {
+        self.tabs.iter().find(|t| Some(t.id) == self.active)
+    }
+
+    /// Servidor "atual": o da aba ativa, senão o padrão, senão o primeiro online.
+    fn current_server(&self) -> Option<String> {
+        self.active_tab()
+            .map(|t| t.server.clone())
+            .or_else(|| {
+                self.cfg
+                    .default
+                    .clone()
+                    .filter(|d| self.view(d).is_some_and(ServerView::online))
+            })
+            .or_else(|| self.servers.iter().find(|v| v.online()).map(|v| v.server.name.clone()))
+    }
+
+    fn save_config(&mut self) -> bool {
+        if self.config_error.is_some() {
+            self.fail(t!("config-locked"), None);
+            return false;
+        }
+        match config::save(&self.cfg) {
+            Ok(_) => true,
+            Err(e) => {
+                self.fail(t!("toast-save-config-failed", error = format!("{e:#}")), None);
+                false
+            }
+        }
+    }
+
+    fn reload_config(&mut self) {
+        match config::load() {
+            Ok(cfg) => {
+                self.cfg = cfg;
+                self.config_error = None;
+                self.servers.clear();
+                self.tabs.clear();
+                self.active = None;
+                let list = self.cfg.servers.clone();
+                for s in list {
+                    self.add_view(s);
+                }
+            }
+            Err(e) => self.config_error = Some(errors::explain(&e)),
+        }
+    }
+
+    // ---------- Servidores ----------
+
+    fn add_view(&mut self, server: Server) {
+        let mut v = ServerView {
+            client: None,
+            secure: false,
+            conn: Conn::Connecting,
+            tree: Vec::new(),
+            last: None,
+            loading: false,
+            generation: self.next_id,
+            server,
+        };
+        self.next_id += 1;
+        match v.server.client() {
+            Ok(c) => {
+                v.secure = c.is_secure();
+                v.client = Some(c);
+            }
+            Err(e) => v.conn = Conn::Offline(errors::explain(&e)),
+        }
+        self.servers.push(v);
+        let name = self.servers.last().unwrap().server.name.clone();
+        self.connect(&name);
+    }
+
+    /// Testa a conexão e, se der certo, busca a árvore do servidor.
+    fn connect(&mut self, name: &str) {
+        let Some(v) = self.view_mut(name) else { return };
+        let Some(client) = v.client.clone() else { return };
+        v.loading = true;
+        v.last = Some(Instant::now());
+        let (server, generation) = (name.to_string(), v.generation);
+        self.spawn(async move {
+            let result = client.info().await.map(drop).map_err(|e| errors::explain(&e));
+            Msg::Info {
+                server,
+                generation,
+                result,
+            }
+        });
+    }
+
+    fn refresh(&mut self, name: &str) {
+        let Some(v) = self.view_mut(name) else { return };
+        if !v.online() {
+            return self.connect(name);
+        }
+        let Some(client) = v.client.clone() else { return };
+        v.loading = true;
+        v.last = Some(Instant::now());
+        let (server, generation) = (name.to_string(), v.generation);
+        self.spawn(async move {
+            Msg::Tree {
+                server,
+                generation,
+                result: client.tree().await.map_err(|e| errors::explain(&e)),
+            }
+        });
+    }
+
+    fn periodic(&mut self) {
+        let due: Vec<String> = self
+            .servers
+            .iter()
+            .filter(|v| v.client.is_some() && !v.loading)
+            .filter(|v| {
+                let every = if v.online() { REFRESH_ONLINE } else { REFRESH_OFFLINE };
+                v.last.is_none_or(|t| t.elapsed() >= every)
+            })
+            .map(|v| v.server.name.clone())
+            .collect();
+        for name in due {
+            self.refresh(&name);
+        }
+
+        // terminais caídos: nova tentativa quando der a hora
+        let now = Instant::now();
+        let ready: Vec<u64> = self
+            .tabs
+            .iter()
+            .filter(|t| t.pending.is_none() && matches!(t.state, TabState::Reconnecting { at, .. } if at <= now))
+            .map(|t| t.id)
+            .collect();
+        for id in ready {
+            self.reconnect(id);
+        }
+    }
+
+    // ---------- Mensagens ----------
+
+    fn drain(&mut self) {
+        while let Ok(msg) = self.rx.try_recv() {
+            match msg {
+                Msg::Info {
+                    server,
+                    generation,
+                    result,
+                } => {
+                    let Some(v) = self.view_mut(&server).filter(|v| v.generation == generation) else {
+                        continue;
+                    };
+                    v.loading = false;
+                    match result {
+                        Ok(()) => {
+                            v.conn = Conn::Online;
+                            v.last = None; // busca a árvore já
+                            let ids: Vec<u64> = self.tabs.iter().filter(|t| t.server == server).map(|t| t.id).collect();
+                            for id in ids {
+                                self.reconnect_now(id);
+                            }
+                        }
+                        Err(e) => {
+                            // a árvore fica (esmaecida): as sessões continuam lá
+                            v.conn = Conn::Offline(e);
+                        }
+                    }
+                }
+                Msg::Tree {
+                    server,
+                    generation,
+                    result,
+                } => {
+                    let Some(v) = self.view_mut(&server).filter(|v| v.generation == generation) else {
+                        continue;
+                    };
+                    v.loading = false;
+                    match result {
+                        Ok(tree) => {
+                            v.tree = tree;
+                            // nomes das abas acompanham a árvore (sessão nova, renomeada)
+                            let names: Vec<(u32, String)> =
+                                v.tree.iter().map(|s| (s.session.id, s.session.name.clone())).collect();
+                            for tab in self.tabs.iter_mut().filter(|t| t.server == server) {
+                                if let Some((_, n)) = names.iter().find(|(id, _)| *id == tab.sid) {
+                                    tab.name.clone_from(n);
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            // a árvore fica (esmaecida): as sessões continuam lá
+                            v.conn = Conn::Offline(e);
+                        }
+                    }
+                }
+                Msg::Done { server, result, open } => {
+                    match result {
+                        Ok(m) if !m.is_empty() => self.ok(format!("{server} · {m}")),
+                        Ok(_) => {}
+                        Err(e) => {
+                            let old = matches!(e.kind, errors::Kind::Problem(errors::Problem::OldServer));
+                            // o aviso de servidor antigo sai uma vez por servidor (a roda gera muitos)
+                            if !old || self.warned_old_server.insert(server.clone()) {
+                                self.fail_explained(&server, &e);
+                            }
+                        }
+                    }
+                    if let Some(sid) = open {
+                        self.open(&server, sid, None, None);
+                    }
+                    if let Some(v) = self.view_mut(&server) {
+                        v.last = None;
+                    }
+                }
+                Msg::Tested { result } => self.on_tested(result),
+                Msg::Update { manual, result } => {
+                    self.checking_update = false;
+                    match result {
+                        Ok(Some(m)) if manual => self.ok(m),
+                        Ok(Some(m)) => self.update_notice = Some(m),
+                        Ok(None) => {}
+                        Err(e) => self.fail_explained(&t!("update-check-label"), &e),
+                    }
+                }
+                Msg::Live(ev) => self.on_live(ev),
+            }
+        }
+    }
+
+    fn on_live(&mut self, ev: LiveEvent) {
+        match ev {
+            LiveEvent::Connected { generation } => {
+                let Some(tab) = self
+                    .tabs
+                    .iter_mut()
+                    .find(|t| t.conn_gen == generation || t.pending.as_ref().is_some_and(|(g, _)| *g == generation))
+                else {
+                    return;
+                };
+                let reconnected = if let Some((g, live)) = tab.pending.take_if(|(g, _)| *g == generation) {
+                    tab.live = live; // a conexão nova substitui a que caiu
+                    tab.conn_gen = g;
+                    tab.sel.clear();
+                    true
+                } else {
+                    false
+                };
+                tab.state = TabState::Live;
+                let label = format!("{} · {}", tab.server, tab.name);
+                let active = self.active == Some(tab.id);
+                if reconnected {
+                    if active {
+                        self.focus_terminal = true;
+                    }
+                    self.ok(t!("tab-reconnected", label = label));
+                }
+            }
+            LiveEvent::Closed { generation, error } => {
+                let Some(i) = self.tabs.iter().position(|t| {
+                    t.conn_gen == generation || t.pending.as_ref().is_some_and(|(g, _)| *g == generation)
+                }) else {
+                    return;
+                };
+                let current = self.tabs[i].conn_gen == generation;
+                match error {
+                    // detach ou sessão encerrada: a aba fecha
+                    None if current => {
+                        let tab = self.tabs.remove(i);
+                        // pergunta ao servidor se a sessão ainda existe: encerrada ou só desanexada
+                        if let Some(c) = self.client(&tab.server) {
+                            let (name, sid) = (tab.name.clone(), tab.sid);
+                            self.quick(&tab.server, async move {
+                                let alive = c.tree().await?.iter().any(|s| s.session.id == sid);
+                                Ok(if alive {
+                                    t!("tab-ended-detached", session = &name)
+                                } else {
+                                    t!("tab-ended-killed", session = &name)
+                                })
+                            });
+                        }
+                        self.fix_active(i);
+                        if let Some(v) = self.view_mut(&tab.server) {
+                            v.last = None;
+                        }
+                    }
+                    other => {
+                        // conexão caiu: a aba fica, com o último quadro, e tenta de novo
+                        let tab = &mut self.tabs[i];
+                        tab.pending = None;
+                        let attempt = match tab.state {
+                            TabState::Reconnecting { attempt, .. } => attempt + 1,
+                            _ => 0,
+                        };
+                        let wait = BACKOFF[(attempt as usize).min(BACKOFF.len() - 1)];
+                        tab.state = TabState::Reconnecting {
+                            attempt,
+                            at: Instant::now() + Duration::from_secs(wait),
+                            // a causa provável, não a cadeia técnica
+                            reason: other
+                                .map(|r| errors::explain(&anyhow::anyhow!(r)).summary)
+                                .unwrap_or_default(),
+                        };
+                    }
+                }
+            }
+            LiveEvent::Output => {}
+        }
+    }
+
+    // ---------- Terminais ----------
+
+    /// Abre (ou mostra) a aba da sessão, indo antes para a janela/painel.
+    fn open(&mut self, server: &str, sid: u32, wid: Option<u32>, pid: Option<u32>) {
+        let Some(client) = self.client(server) else { return };
+        if wid.is_some() || pid.is_some() {
+            let c = client.clone();
+            let srv = server.to_string();
+            self.spawn(async move {
+                let r: Result<()> = async {
+                    if let Some(w) = wid {
+                        c.select_window(w).await?;
+                    }
+                    if let Some(p) = pid {
+                        c.select_pane(p).await?;
+                    }
+                    Ok(())
+                }
+                .await;
+                Msg::Done {
+                    server: srv,
+                    result: r.map(|_| String::new()).map_err(|e| errors::explain(&e)),
+                    open: None,
+                }
+            });
+        }
+        self.focus_terminal = true;
+        if let Some(t) = self.tabs.iter().find(|t| t.server == server && t.sid == sid) {
+            self.active = Some(t.id);
+            return;
+        }
+        let name = self
+            .view(server)
+            .and_then(|v| v.tree.iter().find(|t| t.session.id == sid))
+            .map_or_else(|| format!("${sid}"), |t| t.session.name.clone());
+        let id = self.next_id;
+        self.next_id += 1;
+        let live = Live::open(client, id, sid, name.clone(), 120, 32, self.live_tx.clone());
+        self.tabs.push(Tab {
+            id,
+            server: server.to_string(),
+            sid,
+            name,
+            live,
+            conn_gen: id,
+            pending: None,
+            state: TabState::Connecting,
+            sel: Selection::default(),
+        });
+        self.active = Some(id);
+    }
+
+    fn reconnect(&mut self, id: u64) {
+        if let Some(server) = self.tabs.iter().find(|t| t.id == id).map(|t| t.server.clone())
+            && self.view(&server).is_some_and(|v| !v.online() && !v.loading)
+        {
+            self.connect(&server);
+        }
+        let conn_gen = self.next_id;
+        self.next_id += 1;
+        let Some(tab) = self.tabs.iter().find(|t| t.id == id) else {
+            return;
+        };
+        let Some(client) = self.client(&tab.server) else { return };
+        let live = Live::open(
+            client,
+            conn_gen,
+            tab.sid,
+            tab.name.clone(),
+            120,
+            32,
+            self.live_tx.clone(),
+        );
+        if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) {
+            tab.pending = Some((conn_gen, live));
+        }
+    }
+
+    fn reconnect_now(&mut self, id: u64) {
+        if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id)
+            && let TabState::Reconnecting { at, .. } = &mut tab.state
+        {
+            *at = Instant::now();
+        }
+    }
+
+    fn close_tab(&mut self, id: u64) {
+        if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
+            let tab = self.tabs.remove(i); // descartar o Live fecha a conexão; a sessão continua
+            self.ok(t!("tab-closed", session = &tab.name, server = &tab.server));
+            if let Some(n) = &mut self.notice {
+                n.reopen = Some((tab.server.clone(), tab.sid));
+            }
+            self.fix_active(i);
+            self.focus_terminal = true;
+        }
+    }
+
+    fn fix_active(&mut self, removed_index: usize) {
+        if self.active.is_some_and(|a| self.tabs.iter().any(|t| t.id == a)) {
+            return;
+        }
+        self.active = self
+            .tabs
+            .get(removed_index.min(self.tabs.len().saturating_sub(1)))
+            .map(|t| t.id);
+    }
+
+    fn cycle_tab(&mut self, step: isize) {
+        if self.tabs.is_empty() {
+            return;
+        }
+        let i = self.tabs.iter().position(|t| Some(t.id) == self.active).unwrap_or(0) as isize;
+        let n = self.tabs.len() as isize;
+        self.active = Some(self.tabs[((i + step).rem_euclid(n)) as usize].id);
+        self.focus_terminal = true;
+    }
+
+    /// Roda do mouse num terminal sem mouse: histórico do painel ativo, pelo tmux.
+    fn scroll(&mut self, server: &str, sid: u32, lines: i32) {
+        let Some(c) = self.client(server) else { return };
+        let Some(pid) = self
+            .view(server)
+            .and_then(|v| v.tree.iter().find(|t| t.session.id == sid))
+            .and_then(|t| t.active_pane())
+            .map(|p| p.id)
+        else {
+            return;
+        };
+        self.quick(server, async move {
+            c.scroll(pid, lines).await?;
+            Ok(String::new())
+        });
+    }
+
+    fn set_font(&mut self, size: f32) {
+        self.font.size = size.clamp(9.0, 28.0);
+        self.cfg.font_size = (self.font.size != FONT_DEFAULT).then_some(self.font.size);
+        if self.config_error.is_none() {
+            let _ = config::save(&self.cfg);
+        }
+        self.focus_terminal = true;
+    }
+
+    // ---------- Ações ----------
+
+    fn run_action(&mut self, server: &str, action: Action, text: String) {
+        if let Action::RemoveServer = action {
+            return self.remove_server(server);
+        }
+        let Some(c) = self.client(server) else { return };
+        let text = if text.is_empty() && matches!(action, Action::NewSession) {
+            self.next_session_name(server)
+        } else {
+            text
+        };
+        let opt = (!text.is_empty()).then(|| text.clone());
+        let server_s = server.to_string();
+        if text.is_empty()
+            && matches!(
+                action,
+                Action::RenameSession(_) | Action::RenameWindow(_) | Action::SendCommand(_)
+            )
+        {
+            return self.fail(t!("toast-empty-text"), None);
+        }
+        self.spawn(async move {
+            let mut open = None;
+            let r: Result<String> = async {
+                Ok(match action {
+                    Action::NewSession => {
+                        let id = c
+                            .new_session(&NewSession {
+                                name: text.clone(),
+                                ..Default::default()
+                            })
+                            .await?;
+                        open = Some(id);
+                        t!("action-session-created", name = &text)
+                    }
+                    Action::NewWindow(sid) => {
+                        c.new_window(
+                            sid,
+                            &NewWindow {
+                                name: opt,
+                                ..Default::default()
+                            },
+                        )
+                        .await?;
+                        t!("action-window-created")
+                    }
+                    Action::RenameSession(sid) => {
+                        c.rename_session(sid, &text).await?;
+                        t!("action-session-renamed")
+                    }
+                    Action::RenameWindow(wid) => {
+                        c.rename_window(wid, &text).await?;
+                        t!("action-window-renamed")
+                    }
+                    Action::SendCommand(pid) => {
+                        c.send_keys(
+                            pid,
+                            &Keys {
+                                keys: text,
+                                literal: true,
+                                enter: true,
+                            },
+                        )
+                        .await?;
+                        t!("action-command-sent")
+                    }
+                    Action::KillSession(sid) => {
+                        c.kill_session(sid).await?;
+                        t!("action-session-killed")
+                    }
+                    Action::KillWindow(wid) => {
+                        c.kill_window(wid).await?;
+                        t!("action-window-closed")
+                    }
+                    Action::KillPane(pid) => {
+                        c.kill_pane(pid).await?;
+                        t!("action-pane-closed")
+                    }
+                    Action::RemoveServer => unreachable!(),
+                })
+            }
+            .await;
+            Msg::Done {
+                server: server_s,
+                result: r.map_err(|e| errors::explain(&e)),
+                open,
+            }
+        });
+    }
+
+    fn quick(&mut self, server: &str, f: impl Future<Output = Result<String>> + Send + 'static) {
+        let server = server.to_string();
+        self.spawn(async move {
+            Msg::Done {
+                server,
+                result: f.await.map_err(|e| errors::explain(&e)),
+                open: None,
+            }
+        });
+    }
+
+    fn split(&mut self, server: &str, pid: u32, horizontal: bool) {
+        let Some(c) = self.client(server) else { return };
+        self.quick(server, async move {
+            c.split(
+                pid,
+                &Split {
+                    horizontal,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            Ok(t!("action-pane-split"))
+        });
+    }
+
+    fn zoom(&mut self, server: &str, pid: u32) {
+        let Some(c) = self.client(server) else { return };
+        self.quick(server, async move {
+            c.zoom_pane(pid).await?;
+            Ok(t!("action-zoom-toggled"))
+        });
+    }
+
+    fn remove_server(&mut self, name: &str) {
+        if self.config_error.is_some() || self.cfg.remove(name).is_err() {
+            return;
+        }
+        if !self.save_config() {
+            return;
+        }
+        self.servers.retain(|v| v.server.name != name);
+        let ids: Vec<u64> = self.tabs.iter().filter(|t| t.server == name).map(|t| t.id).collect();
+        for id in ids {
+            self.close_tab(id);
+        }
+        self.ok(t!("server-removed", name = name));
+    }
+
+    fn set_default(&mut self, name: &str) {
+        if self.cfg.set_default(name).is_ok() && self.save_config() {
+            self.ok(t!("server-now-default", name = name));
+        }
+    }
+
+    fn ask_new_session(&mut self, server: &str) {
+        let suggested = self.next_session_name(server);
+        self.ask(
+            server,
+            t!("prompt-new-session", server = server),
+            t!("field-session-name", name = &suggested),
+            t!("button-create-session"),
+            "",
+            Action::NewSession,
+        );
+    }
+
+    /// Nome que o tmux daria: o menor número que ainda não é nome de sessão.
+    fn next_session_name(&self, server: &str) -> String {
+        let taken: HashSet<String> = self
+            .view(server)
+            .map(|v| v.tree.iter().map(|s| s.session.name.clone()).collect())
+            .unwrap_or_default();
+        (0..).map(|n: u32| n.to_string()).find(|n| !taken.contains(n)).unwrap()
+    }
+
+    fn ask(&mut self, server: &str, title: String, label: String, button: String, value: &str, action: Action) {
+        self.dialog = Some(Dialog::Input {
+            server: server.into(),
+            title,
+            label,
+            button,
+            value: value.into(),
+            action,
+            focus: true,
+            error: None,
+        });
+    }
+
+    fn confirm(&mut self, server: &str, title: String, body: String, button: String, action: Action) {
+        self.dialog = Some(Dialog::Confirm {
+            server: server.into(),
+            title,
+            body,
+            button,
+            action,
+        });
+    }
+
+    fn edit_server(&mut self, name: &str) {
+        if let Some(v) = self.view(name) {
+            self.dialog = Some(Dialog::Server {
+                editing: Some(name.into()),
+                form: v.server.clone(),
+                busy: false,
+                error: None,
+                reveal: false,
+                focus: true,
+                ack_http: is_exposed(&v.server.url),
+                orig_url: v.server.url.clone(),
+            });
+        }
+    }
+
+    // ---------- Diálogo de servidor ----------
+
+    fn normalized_form(form: &Server) -> Server {
+        let mut s = form.clone();
+        s.url = s.url.trim().trim_end_matches('/').to_string();
+        s.token = s.token.trim().to_string();
+        for f in [&mut s.cf_access_client_id, &mut s.cf_access_client_secret] {
+            *f = f.take().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        }
+        if s.name.trim().is_empty() {
+            s.name = config::name_from_url(&s.url);
+        }
+        s
+    }
+
+    fn test_server(&mut self) {
+        let Some(Dialog::Server { form, busy, error, .. }) = &mut self.dialog else {
+            return;
+        };
+        let mut s = Self::normalized_form(form);
+        *busy = true;
+        *error = None;
+        self.spawn(async move {
+            let result = async {
+                s.name = config::validate_name(&s.name)?;
+                if s.cf_access_client_id.is_some() != s.cf_access_client_secret.is_some() {
+                    anyhow::bail!(t!("cf-access-incomplete"));
+                }
+                s.client()?.info().await?;
+                Ok(s)
+            }
+            .await
+            .map_err(|e: anyhow::Error| errors::explain(&e));
+            Msg::Tested { result }
+        });
+    }
+
+    fn on_tested(&mut self, result: Result<Server, Explained>) {
+        let Some(Dialog::Server { busy, error, .. }) = &mut self.dialog else {
+            return;
+        };
+        *busy = false;
+        match result {
+            Ok(s) => self.save_server(s),
+            Err(e) => *error = Some(e),
+        }
+    }
+
+    /// Salva o servidor do diálogo (testado, ou fora do ar por escolha do usuário).
+    fn save_server(&mut self, server: Server) {
+        let locked = self.config_error.is_some();
+        let Some(Dialog::Server { editing, error, .. }) = &mut self.dialog else {
+            return;
+        };
+        let editing = editing.clone();
+        let server = match config::validate_name(&server.name) {
+            Ok(name) => Server { name, ..server },
+            Err(e) => {
+                *error = Some(errors::explain(&e));
+                return;
+            }
+        };
+        let clash = self.cfg.find(&server.name).is_some() && editing.as_deref() != Some(server.name.as_str());
+        if clash {
+            *error = Some(errors::explain(&anyhow::anyhow!(t!(
+                "server-name-taken",
+                name = &server.name
+            ))));
+            return;
+        }
+        if locked {
+            *error = Some(errors::explain(&anyhow::anyhow!(t!("config-locked"))));
+            return;
+        }
+        if let Some(old) = &editing {
+            if old != &server.name {
+                let _ = self.cfg.rename(old, &server.name);
+                for t in self.tabs.iter_mut().filter(|t| &t.server == old) {
+                    t.server = server.name.clone();
+                }
+            }
+            self.servers
+                .retain(|v| &v.server.name != old && v.server.name != server.name);
+        }
+        let name = server.name.clone();
+        self.cfg.upsert(server.clone());
+        if !self.save_config() {
+            return;
+        }
+        self.add_view(server);
+        self.dialog = None;
+        self.ok(if editing.is_some() {
+            t!("server-updated", name = &name)
+        } else {
+            t!("server-added", name = &name)
+        });
+    }
+
+    // ---------- Atalhos ----------
+
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        if self.dialog.is_some() {
+            return;
+        }
+        let cs = Modifiers::COMMAND | Modifiers::SHIFT;
+        let hit = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        if hit(Key::P, cs) {
+            self.dialog = Some(Dialog::Palette {
+                query: String::new(),
+                selected: 0,
+            });
+        }
+        if hit(Key::T, cs)
+            && let Some(s) = self.current_server()
+        {
+            self.ask_new_session(&s);
+        }
+        if hit(Key::W, cs)
+            && let Some(id) = self.active
+        {
+            self.close_tab(id);
+        }
+        if hit(Key::PageDown, Modifiers::CTRL) {
+            self.cycle_tab(1);
+        }
+        if hit(Key::PageUp, Modifiers::CTRL) {
+            self.cycle_tab(-1);
+        }
+        if hit(Key::Plus, cs) || hit(Key::Equals, cs) {
+            self.set_font(self.font.size + 1.0);
+        }
+        if hit(Key::Minus, cs) {
+            self.set_font(self.font.size - 1.0);
+        }
+        if hit(Key::Num0, cs) {
+            self.set_font(FONT_DEFAULT);
+        }
+        if hit(Key::F1, Modifiers::NONE) {
+            self.help_open = !self.help_open;
+        }
+        if hit(Key::E, cs) {
+            self.focus_rail = true;
+        }
+        // ações sobre o painel ativo da aba atual
+        if let Some((server, sid, pid, cmd)) = self.active_pane_target() {
+            if hit(Key::D, cs) {
+                self.split(&server, pid, true);
+            }
+            if hit(Key::S, cs) {
+                self.split(&server, pid, false);
+            }
+            if hit(Key::Z, cs) {
+                self.zoom(&server, pid);
+            }
+            if hit(Key::N, cs) {
+                self.ask(
+                    &server,
+                    t!("prompt-new-window"),
+                    t!("field-name-optional"),
+                    t!("button-create-window"),
+                    "",
+                    Action::NewWindow(sid),
+                );
+            }
+            if hit(Key::R, cs) {
+                let name = self.active_tab().map(|t| t.name.clone()).unwrap_or_default();
+                self.ask(
+                    &server,
+                    t!("prompt-rename-session"),
+                    t!("field-name"),
+                    t!("button-rename"),
+                    &name,
+                    Action::RenameSession(sid),
+                );
+            }
+            if hit(Key::K, cs) {
+                self.ask(
+                    &server,
+                    t!("prompt-send-command", command = &cmd),
+                    t!("field-command"),
+                    t!("button-send"),
+                    "",
+                    Action::SendCommand(pid),
+                );
+            }
+        }
+    }
+
+    /// Servidor, sessão e painel ativo da aba atual (alvo dos atalhos de painel).
+    fn active_pane_target(&self) -> Option<(String, u32, u32, String)> {
+        let tab = self.active_tab()?;
+        let s = self.view(&tab.server)?.tree.iter().find(|s| s.session.id == tab.sid)?;
+        let p = s.active_pane()?;
+        Some((tab.server.clone(), tab.sid, p.id, p.current_command.clone()))
+    }
+
+    // ---------- Trilho lateral ----------
+
+    fn draw_sidebar(&mut self, ui: &mut egui::Ui) {
+        if self.dialog.is_some() || self.help_open {
+            ui.disable();
+        }
+        let mut todo: Todo = Vec::new();
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(t!("sidebar-title")).strong().color(TEXT));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let add = theme::icon_button(ui, Icon::Plus, t!("server-add-tooltip"));
+                if add.clicked() {
+                    todo.push(Box::new(|a| a.dialog = Some(new_server_dialog())));
+                }
+            });
+        });
+        if self.servers.len() >= FILTER_FROM {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.filter)
+                    .hint_text(t!("sidebar-filter"))
+                    .desired_width(f32::INFINITY),
+            );
+        }
+        ui.add_space(4.0);
+
+        let active = self.active_tab().map(|t| (t.server.clone(), t.sid));
+        let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid)).collect();
+        let filter = self.filter.trim().to_lowercase();
+
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(rail_ids_key(), Vec::<egui::Id>::new()));
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            if self.servers.is_empty() && self.config_error.is_none() {
+                ui.label(RichText::new(t!("sidebar-empty")).color(MUTED));
+            }
+            for v in &self.servers {
+                let name_matches = filter.is_empty() || v.server.name.to_lowercase().contains(&filter);
+                let sessions: Vec<&TreeSession> = v
+                    .tree
+                    .iter()
+                    .filter(|s| name_matches || s.session.name.to_lowercase().contains(&filter))
+                    .collect();
+                if !name_matches && sessions.is_empty() {
+                    continue;
+                }
+                self.server_row(ui, v, &sessions, &active, &open_tabs, &mut todo);
+                ui.add_space(6.0);
+            }
+        });
+        // Ctrl+Shift+E: o foco vai para a primeira linha do trilho; ↑↓ andam, Enter abre
+        if std::mem::take(&mut self.focus_rail) {
+            let first = ui
+                .ctx()
+                .data(|d| d.get_temp::<Vec<egui::Id>>(rail_ids_key()))
+                .and_then(|v| v.first().copied());
+            if let Some(id) = first {
+                ui.ctx().memory_mut(|m| m.request_focus(id));
+            }
+        }
+        for f in todo {
+            f(self);
+        }
+    }
+
+    /// Segundos até a próxima tentativa do servidor: um relógio só, o mais
+    /// próximo entre o do servidor e o das abas dele que estão reconectando.
+    fn server_retry_in(&self, v: &ServerView) -> u64 {
+        let now = Instant::now();
+        self.tabs
+            .iter()
+            .filter(|t| t.server == v.server.name)
+            .filter_map(|t| match t.state {
+                TabState::Reconnecting { at, .. } => Some(at.saturating_duration_since(now).as_secs() + 1),
+                _ => None,
+            })
+            .fold(v.retry_in(), u64::min)
+    }
+
+    fn server_row(
+        &self,
+        ui: &mut egui::Ui,
+        v: &ServerView,
+        sessions: &[&TreeSession],
+        active: &Option<(String, u32)>,
+        open_tabs: &HashSet<(String, u32)>,
+        todo: &mut Todo,
+    ) {
+        let name = v.server.name.clone();
+        // com aba reconectando, o servidor mostra o mesmo estado da aba
+        let reconnecting = !v.online()
+            && self
+                .tabs
+                .iter()
+                .any(|t| t.server == name && matches!(t.state, TabState::Reconnecting { .. }));
+        let link = if reconnecting { Link::Reconnecting } else { v.link() };
+        let id = ui.make_persistent_id(("srv", &name));
+        let state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
+        let is_default = self.cfg.default.as_deref() == Some(name.as_str());
+        let collapsed_count = (!state.is_open() && v.online()).then_some(v.tree.len());
+        let has_tabs = !self.tabs.is_empty();
+        let (toggle, _, _) = state
+            .show_header(ui, |ui| {
+                theme::glyph_slot(ui, link).on_hover_text(link_text(link));
+                let label = if v.online() {
+                    RichText::new(&name).strong().color(TEXT)
+                } else {
+                    RichText::new(&name).color(MUTED)
+                };
+                let r = ui
+                    .add(egui::Label::new(label).truncate().sense(egui::Sense::click()))
+                    .on_hover_text(server_tooltip(v));
+                rail_item(ui, &r);
+                r.context_menu(|ui| self.server_menu(ui, &name, v.online(), todo));
+                if is_default {
+                    ui.label(RichText::new(t!("server-default-mark")).small().color(FAINT))
+                        .on_hover_text(t!("default-tooltip"));
+                }
+                if let Some(n) = collapsed_count {
+                    ui.label(RichText::new(n.to_string()).small().color(FAINT));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let more = theme::icon_button(ui, Icon::More, t!("menu-more"));
+                    egui::Popup::menu(&more).show(|ui| self.server_menu(ui, &name, v.online(), todo));
+                    if v.online() {
+                        let n = name.clone();
+                        if theme::icon_button(ui, Icon::Plus, t!("button-new-session-tooltip", server = &name))
+                            .clicked()
+                        {
+                            todo.push(Box::new(move |a| a.ask_new_session(&n)));
+                        }
+                    }
+                });
+            })
+            .body(|ui| {
+                match &v.conn {
+                    Conn::Offline(e) if reconnecting => {
+                        // só a linha da contagem; a causa fica na faixa da aba e na dica
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(t!("server-reconnecting-retry", secs = self.server_retry_in(v)))
+                                    .small()
+                                    .color(MUTED),
+                            )
+                            .on_hover_text(&e.summary);
+                            let n = name.clone();
+                            if theme::icon_button(ui, Icon::Retry, t!("server-retry")).clicked() {
+                                todo.push(Box::new(move |a| a.connect(&n)));
+                            }
+                        });
+                    }
+                    Conn::Offline(e) => {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(t!("server-down-retry", secs = self.server_retry_in(v)))
+                                    .small()
+                                    .color(MUTED),
+                            );
+                            let n = name.clone();
+                            if theme::icon_button(ui, Icon::Retry, t!("server-retry")).clicked() {
+                                todo.push(Box::new(move |a| a.connect(&n)));
+                            }
+                        });
+                        // a causa provável, inteira; a mensagem técnica só com um clique
+                        let key = ui.scope_id().with("err-detail");
+                        let shown = ui.data(|d| d.get_temp::<bool>(key).unwrap_or(false));
+                        let r = ui
+                            .add(
+                                egui::Label::new(RichText::new(&e.summary).small().color(FAINT))
+                                    .wrap()
+                                    .sense(egui::Sense::click()),
+                            )
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .on_hover_text(t!("error-detail-toggle"));
+                        if r.clicked() {
+                            ui.data_mut(|d| d.insert_temp(key, !shown));
+                        }
+                        if shown && e.detail != e.summary {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(t!("error-technical", detail = &e.detail))
+                                        .small()
+                                        .color(FAINT),
+                                )
+                                .wrap(),
+                            );
+                        }
+                        if needs_edit(e) {
+                            let n = name.clone();
+                            if ui
+                                .add(
+                                    egui::Button::new(RichText::new(t!("menu-edit")).small())
+                                        .min_size(egui::vec2(0.0, 24.0)),
+                                )
+                                .clicked()
+                            {
+                                todo.push(Box::new(move |a| a.edit_server(&n)));
+                            }
+                        }
+                    }
+                    Conn::Connecting => {
+                        ui.label(RichText::new(t!("server-connecting")).small().color(MUTED));
+                    }
+                    Conn::Online if v.tree.is_empty() && !v.loading => {
+                        ui.label(RichText::new(t!("server-no-sessions")).small().color(MUTED));
+                    }
+                    Conn::Online => {}
+                }
+                if !sessions.is_empty() && !matches!(v.conn, Conn::Connecting) {
+                    // fora do ar: a última árvore conhecida, esmaecida
+                    if !v.online() {
+                        ui.set_opacity(0.55);
+                    }
+                    for s in sessions {
+                        let key = (name.clone(), s.session.id);
+                        self.session_row(
+                            ui,
+                            &name,
+                            s,
+                            active.as_ref() == Some(&key),
+                            open_tabs.contains(&key),
+                            v.online(),
+                            todo,
+                        );
+                    }
+                }
+            });
+        if toggle.clicked() && has_tabs {
+            todo.push(Box::new(|a| a.focus_terminal = true));
+        }
+    }
+
+    fn server_menu(&self, ui: &mut egui::Ui, name: &str, online: bool, todo: &mut Todo) {
+        if online {
+            let n = name.to_string();
+            if ui.button(t!("menu-new-session")).clicked() {
+                todo.push(Box::new(move |a| a.ask_new_session(&n)));
+            }
+        }
+        let n = name.to_string();
+        if ui.button(t!("menu-refresh")).clicked() {
+            todo.push(Box::new(move |a| a.connect(&n)));
+        }
+        let n = name.to_string();
+        if ui.button(t!("menu-edit")).clicked() {
+            todo.push(Box::new(move |a| a.edit_server(&n)));
+        }
+        if self.cfg.default.as_deref() != Some(name) {
+            let n = name.to_string();
+            if ui
+                .button(t!("menu-make-default"))
+                .on_hover_text(t!("default-tooltip"))
+                .clicked()
+            {
+                todo.push(Box::new(move |a| a.set_default(&n)));
+            }
+        }
+        ui.separator();
+        let n = name.to_string();
+        if ui.button(RichText::new(t!("menu-remove")).color(theme::DOWN)).clicked() {
+            todo.push(Box::new(move |a| {
+                a.confirm(
+                    &n,
+                    t!("confirm-remove-server-title"),
+                    t!("confirm-remove-server", name = &n),
+                    t!("button-remove-server"),
+                    Action::RemoveServer,
+                )
+            }));
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn session_row(
+        &self,
+        ui: &mut egui::Ui,
+        server: &str,
+        s: &TreeSession,
+        active: bool,
+        open: bool,
+        online: bool,
+        todo: &mut Todo,
+    ) {
+        let sid = s.session.id;
+        let id = ui.make_persistent_id(("sess", server, sid));
+        let state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
+        let panes: usize = s.window_list.iter().map(|w| w.pane_list.len()).sum();
+        let mut tip = t!("session-tooltip", windows = s.session.windows, panes = panes);
+        if !online {
+            tip = format!("{tip}\n{}", t!("session-offline-tooltip"));
+        }
+        let has_tabs = !self.tabs.is_empty();
+        let (toggle, _, _) = state
+            .show_header(ui, |ui| {
+                let label = if open {
+                    RichText::new(&s.session.name).strong().color(TEXT)
+                } else {
+                    RichText::new(&s.session.name).color(MUTED)
+                };
+                let r = ui.selectable_label(active, label).on_hover_text(&tip);
+                rail_item(ui, &r);
+                let srv = server.to_string();
+                if r.clicked() {
+                    todo.push(Box::new(move |a| a.open(&srv, sid, None, None)));
+                }
+                r.context_menu(|ui| self.session_menu(ui, server, s, todo));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let more = theme::icon_button(ui, Icon::More, t!("menu-more"));
+                    egui::Popup::menu(&more).show(|ui| self.session_menu(ui, server, s, todo));
+                    if open {
+                        ui.label(RichText::new(t!("session-open-mark")).small().color(FAINT));
+                    }
+                });
+            })
+            .body(|ui| {
+                for w in &s.window_list {
+                    let wid = w.window.id;
+                    let active_pane = w.active_pane().map(|p| (p.id, p.current_command.clone()));
+                    ui.horizontal(|ui| {
+                        let label = format!("{} · {}", w.window.index, w.window.name);
+                        // o destaque de janela ativa só faz sentido na sessão da aba ativa
+                        let text = RichText::new(label).color(if w.window.active && active { TEXT } else { MUTED });
+                        let tip = w.pane_list.first().map(|p| p.current_path.clone()).unwrap_or_default();
+                        let r = ui.selectable_label(false, text).on_hover_text(tip);
+                        rail_item(ui, &r);
+                        let srv = server.to_string();
+                        if r.clicked() {
+                            todo.push(Box::new(move |a| a.open(&srv, sid, Some(wid), None)));
+                        }
+                        r.context_menu(|ui| {
+                            self.window_menu(ui, server, sid, wid, &w.window.name, active_pane.clone(), todo)
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let more = theme::icon_button(ui, Icon::More, t!("menu-more"));
+                            egui::Popup::menu(&more).show(|ui| {
+                                self.window_menu(ui, server, sid, wid, &w.window.name, active_pane.clone(), todo)
+                            });
+                        });
+                    });
+                    if w.pane_list.len() > 1 {
+                        for p in &w.pane_list {
+                            let pid = p.id;
+                            ui.indent(("pane", pid), |ui| {
+                                ui.horizontal(|ui| {
+                                    let label = t!("pane-label", index = p.index + 1, command = &p.current_command);
+                                    let text = RichText::new(label).small().color(if p.active && active {
+                                        TEXT
+                                    } else {
+                                        FAINT
+                                    });
+                                    let r = ui
+                                        .selectable_label(false, text)
+                                        .on_hover_text(format!("{}  ·  {}×{}", p.current_path, p.width, p.height));
+                                    rail_item(ui, &r);
+                                    let srv = server.to_string();
+                                    if r.clicked() {
+                                        todo.push(Box::new(move |a| a.open(&srv, sid, Some(wid), Some(pid))));
+                                    }
+                                    r.context_menu(|ui| self.pane_menu(ui, server, sid, pid, &p.current_command, todo));
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        let more = theme::icon_button(ui, Icon::More, t!("menu-more"));
+                                        egui::Popup::menu(&more)
+                                            .show(|ui| self.pane_menu(ui, server, sid, pid, &p.current_command, todo));
+                                    });
+                                });
+                            });
+                        }
+                    }
+                }
+            });
+        if toggle.clicked() && has_tabs {
+            todo.push(Box::new(|a| a.focus_terminal = true));
+        }
+    }
+
+    fn session_menu(&self, ui: &mut egui::Ui, server: &str, s: &TreeSession, todo: &mut Todo) {
+        let hints = self
+            .active_tab()
+            .is_some_and(|t| t.server == server && t.sid == s.session.id);
+        let sid = s.session.id;
+        let name = s.session.name.clone();
+        let srv = server.to_string();
+        let has_tab = self.tabs.iter().any(|t| t.server == server && t.sid == sid);
+        if ui
+            .button(if has_tab { t!("menu-go-tab") } else { t!("menu-open") })
+            .clicked()
+        {
+            todo.push(Box::new(move |a| a.open(&srv, sid, None, None)));
+        }
+        let srv = server.to_string();
+        if ui
+            .add(egui::Button::new(t!("menu-new-window")).shortcut_text(hint(hints, "N")))
+            .clicked()
+        {
+            todo.push(Box::new(move |a| {
+                a.ask(
+                    &srv,
+                    t!("prompt-new-window"),
+                    t!("field-name-optional"),
+                    t!("button-create-window"),
+                    "",
+                    Action::NewWindow(sid),
+                )
+            }));
+        }
+        if let Some(p) = s.active_pane() {
+            let (pid, cmd) = (p.id, p.current_command.clone());
+            ui.menu_button(t!("menu-active-pane", command = &cmd), |ui| {
+                self.pane_actions(ui, server, pid, &cmd, todo)
+            });
+        }
+        let (srv, n) = (server.to_string(), name.clone());
+        if ui
+            .add(egui::Button::new(t!("menu-rename")).shortcut_text(hint(hints, "R")))
+            .clicked()
+        {
+            todo.push(Box::new(move |a| {
+                a.ask(
+                    &srv,
+                    t!("prompt-rename-session"),
+                    t!("field-name"),
+                    t!("button-rename"),
+                    &n,
+                    Action::RenameSession(sid),
+                )
+            }));
+        }
+        ui.separator();
+        let panes: usize = s.window_list.iter().map(|w| w.pane_list.len()).sum();
+        let commands = session_commands(s);
+        let (srv, n) = (server.to_string(), name);
+        if ui
+            .button(RichText::new(t!("menu-kill-session")).color(theme::DOWN))
+            .clicked()
+        {
+            todo.push(Box::new(move |a| {
+                a.confirm(
+                    &srv,
+                    t!("confirm-kill-session-title"),
+                    t!(
+                        "confirm-kill-session",
+                        name = &n,
+                        server = &srv,
+                        panes = panes,
+                        commands = &commands
+                    ),
+                    t!("button-kill-session"),
+                    Action::KillSession(sid),
+                )
+            }));
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn window_menu(
+        &self,
+        ui: &mut egui::Ui,
+        server: &str,
+        sid: u32,
+        wid: u32,
+        name: &str,
+        active_pane: Option<(u32, String)>,
+        todo: &mut Todo,
+    ) {
+        let srv = server.to_string();
+        if ui.button(t!("menu-open")).clicked() {
+            todo.push(Box::new(move |a| a.open(&srv, sid, Some(wid), None)));
+        }
+        if let Some((pid, cmd)) = active_pane {
+            ui.menu_button(t!("menu-active-pane", command = &cmd), |ui| {
+                self.pane_actions(ui, server, pid, &cmd, todo)
+            });
+        }
+        let (srv, n) = (server.to_string(), name.to_string());
+        if ui.button(t!("menu-rename")).clicked() {
+            todo.push(Box::new(move |a| {
+                a.ask(
+                    &srv,
+                    t!("prompt-rename-window"),
+                    t!("field-name"),
+                    t!("button-rename"),
+                    &n,
+                    Action::RenameWindow(wid),
+                )
+            }));
+        }
+        ui.separator();
+        let (srv, n) = (server.to_string(), name.to_string());
+        if ui
+            .button(RichText::new(t!("menu-close-window")).color(theme::DOWN))
+            .clicked()
+        {
+            todo.push(Box::new(move |a| {
+                a.confirm(
+                    &srv,
+                    t!("confirm-close-window-title"),
+                    t!("confirm-close-window", name = &n, server = &srv),
+                    t!("button-close-window"),
+                    Action::KillWindow(wid),
+                )
+            }));
+        }
+    }
+
+    fn pane_menu(&self, ui: &mut egui::Ui, server: &str, sid: u32, pid: u32, cmd: &str, todo: &mut Todo) {
+        let srv = server.to_string();
+        if ui.button(t!("menu-open")).clicked() {
+            todo.push(Box::new(move |a| a.open(&srv, sid, None, Some(pid))));
+        }
+        self.pane_actions(ui, server, pid, cmd, todo);
+        ui.separator();
+        let (srv, c) = (server.to_string(), cmd.to_string());
+        if ui
+            .button(RichText::new(t!("menu-close-pane")).color(theme::DOWN))
+            .clicked()
+        {
+            todo.push(Box::new(move |a| {
+                a.confirm(
+                    &srv,
+                    t!("confirm-close-pane-title"),
+                    t!("confirm-close-pane", command = &c, server = &srv),
+                    t!("button-close-pane"),
+                    Action::KillPane(pid),
+                )
+            }));
+        }
+    }
+
+    /// Ações sobre um painel (o próprio ou o ativo da janela/sessão), com os
+    /// atalhos que agem sobre o painel ativo da aba atual.
+    fn pane_actions(&self, ui: &mut egui::Ui, server: &str, pid: u32, cmd: &str, todo: &mut Todo) {
+        let hints = self.active_pane_target().is_some_and(|t| t.2 == pid);
+        let srv = server.to_string();
+        if ui
+            .add(egui::Button::new(t!("menu-split-vertical")).shortcut_text(hint(hints, "S")))
+            .clicked()
+        {
+            todo.push(Box::new(move |a| a.split(&srv, pid, false)));
+        }
+        let srv = server.to_string();
+        if ui
+            .add(egui::Button::new(t!("menu-split-horizontal")).shortcut_text(hint(hints, "D")))
+            .clicked()
+        {
+            todo.push(Box::new(move |a| a.split(&srv, pid, true)));
+        }
+        let srv = server.to_string();
+        if ui
+            .add(egui::Button::new(t!("menu-zoom")).shortcut_text(hint(hints, "Z")))
+            .clicked()
+        {
+            todo.push(Box::new(move |a| a.zoom(&srv, pid)));
+        }
+        let (srv, c) = (server.to_string(), cmd.to_string());
+        if ui
+            .add(egui::Button::new(t!("menu-send-command")).shortcut_text(hint(hints, "K")))
+            .clicked()
+        {
+            todo.push(Box::new(move |a| {
+                a.ask(
+                    &srv,
+                    t!("prompt-send-command", command = &c),
+                    t!("field-command"),
+                    t!("button-send"),
+                    "",
+                    Action::SendCommand(pid),
+                )
+            }));
+        }
+    }
+
+    // ---------- Área central ----------
+
+    fn draw_tabs(&mut self, ui: &mut egui::Ui) {
+        let mut activate = None;
+        let mut close = None;
+        let time = ui.input(|i| i.time);
+        egui::ScrollArea::horizontal().id_salt("tabs").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                for t in &self.tabs {
+                    let link = self.tab_link(t);
+                    let sel = self.active == Some(t.id);
+                    let label = if self.servers.len() > 1 {
+                        format!("{} · {}", t.server, t.name)
+                    } else {
+                        t.name.clone()
+                    };
+                    // aba ativa: fundo e contorno (o contorno dá 3:1 contra a tira e o próprio fundo)
+                    let stroke = if sel {
+                        egui::Stroke::new(1.0, theme::MUTED)
+                    } else {
+                        egui::Stroke::NONE
+                    };
+                    egui::Frame::new()
+                        .fill(if sel { theme::SELECTED } else { theme::FIELD })
+                        .stroke(stroke)
+                        .corner_radius(egui::CornerRadius::same(5))
+                        .inner_margin(egui::Margin::symmetric(8, 0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 26.0), egui::Sense::hover());
+                                theme::link_glyph(ui.painter(), r, link, time);
+                                let text = RichText::new(label).color(if sel { TEXT } else { MUTED });
+                                let r = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+                                if r.clicked() {
+                                    activate = Some(t.id);
+                                }
+                                if r.middle_clicked() {
+                                    close = Some(t.id);
+                                }
+                                r.on_hover_text(link_text(link));
+                                if theme::icon_button(ui, Icon::Close, t!("tab-close-tooltip")).clicked() {
+                                    close = Some(t.id);
+                                }
+                            })
+                        });
+                }
+                // sem HTTPS: o rótulo acompanha a borda aberta do terminal
+                if let Some(t) = self.active_tab()
+                    && self.tab_link(t) == Link::Exposed
+                {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(t!("link-exposed")).small().color(theme::EXPOSED));
+                }
+            });
+        });
+        if let Some(id) = activate {
+            self.active = Some(id);
+            self.focus_terminal = true;
+        }
+        if let Some(id) = close {
+            self.close_tab(id);
+        }
+    }
+
+    fn tab_link(&self, t: &Tab) -> Link {
+        match t.state {
+            TabState::Connecting => Link::Connecting,
+            TabState::Reconnecting { .. } => Link::Reconnecting,
+            TabState::Live => match self.view(&t.server) {
+                Some(v) if v.secure => Link::Secure,
+                Some(_) => Link::Exposed,
+                None => Link::Down,
+            },
+        }
+    }
+
+    fn draw_central(&mut self, ui: &mut egui::Ui) {
+        if let Some(e) = self.config_error.clone() {
+            return self.draw_config_error(ui, &e);
+        }
+        if self.servers.is_empty() {
+            return self.draw_welcome(ui);
+        }
+        if self.tabs.is_empty() {
+            return self.draw_open_list(ui);
+        }
+        self.draw_tabs(ui);
+        ui.add_space(4.0);
+
+        let Some(i) = self.tabs.iter().position(|t| Some(t.id) == self.active) else {
+            return;
+        };
+
+        // faixa da queda: presa ao topo do terminal, por cima do quadro
+        // esmaecido, sem mover nada (as linhas finais continuam visíveis)
+        let tab = &self.tabs[i];
+        let tab_id = tab.id;
+        let banner = match &tab.state {
+            TabState::Live => None,
+            TabState::Connecting => Some((t!("tab-connecting", server = &tab.server, session = &tab.name), None)),
+            TabState::Reconnecting { at, reason, .. } => {
+                let secs = at.saturating_duration_since(Instant::now()).as_secs() + 1;
+                let line = if tab.pending.is_some() {
+                    t!("tab-reconnecting-now")
+                } else {
+                    t!("tab-reconnecting-in", secs = secs)
+                };
+                Some((format!("{} {line}", t!("tab-lost")), Some(reason.clone())))
+            }
+        };
+
+        // o pedido de foco vale até o terminal recebê-lo (inclusive enquanto conecta)
+        let focus = self.focus_terminal && self.dialog.is_none() && !self.help_open;
+        let font = self.font.clone();
+        let link = self.tab_link(&self.tabs[i]);
+        let term_rect = ui.available_rect_before_wrap();
+        let tab = &mut self.tabs[i];
+        let interactive = matches!(tab.state, TabState::Live);
+        let out = term::show(ui, &mut tab.live, &mut tab.sel, &font, focus, link, interactive);
+        self.terminal_focused = out.focused;
+        if out.focused {
+            self.focus_terminal = false;
+        }
+        let (server, sid) = (tab.server.clone(), tab.sid);
+        if out.copied {
+            self.ok(t!("copied"));
+        }
+        if out.scroll != 0 {
+            self.scroll(&server, sid, out.scroll);
+        }
+
+        let mut retry = false;
+        if let Some((text, reason)) = banner {
+            egui::Area::new(egui::Id::unique(("banner", tab_id)))
+                .fixed_pos(term_rect.left_top() + egui::vec2(10.0, 10.0))
+                .order(egui::Order::Foreground)
+                .interactable(true)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::new()
+                        .fill(theme::SURFACE)
+                        .stroke(egui::Stroke::new(1.0, theme::EDGE))
+                        .corner_radius(egui::CornerRadius::same(5))
+                        .inner_margin(egui::Margin::symmetric(12, 8))
+                        .shadow(ui.visuals().popup_shadow)
+                        .show(ui, |ui| {
+                            ui.set_width(term_rect.width() - 44.0);
+                            ui.horizontal(|ui| {
+                                theme::glyph_slot(ui, link);
+                                ui.vertical(|ui| {
+                                    ui.label(RichText::new(text).color(TEXT));
+                                    if let Some(r) = reason.filter(|r| !r.is_empty()) {
+                                        ui.label(RichText::new(r).small().color(FAINT));
+                                    }
+                                    if link == Link::Reconnecting {
+                                        ui.label(RichText::new(t!("tab-typing-paused")).small().color(FAINT));
+                                    }
+                                });
+                                if link == Link::Reconnecting {
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        retry = ui.button(t!("button-reconnect-now")).clicked();
+                                    });
+                                }
+                            });
+                        });
+                });
+        }
+        if retry {
+            self.reconnect_now(tab_id);
+        }
+    }
+
+    fn draw_config_error(&mut self, ui: &mut egui::Ui, e: &Explained) {
+        let path = config::path().map(|p| p.display().to_string()).unwrap_or_default();
+        let mut retry = false;
+        centered_card(ui, |ui| {
+            ui.heading(t!("config-error-title"));
+            ui.add_space(6.0);
+            ui.label(t!("config-error-body"));
+            ui.add_space(8.0);
+            code_line(ui, &path);
+            ui.add_space(6.0);
+            egui::CollapsingHeader::new(RichText::new(t!("details")).small())
+                .id_salt("config-error-details")
+                .show(ui, |ui| {
+                    ui.label(RichText::new(&e.detail).small().color(FAINT));
+                });
+            ui.add_space(12.0);
+            retry = theme::primary_button(ui, true, t!("button-try-again")).clicked();
+        });
+        if retry {
+            self.reload_config();
+        }
+    }
+
+    fn draw_welcome(&mut self, ui: &mut egui::Ui) {
+        let mut add = false;
+        centered_card(ui, |ui| {
+            ui.heading(t!("welcome-title"));
+            ui.add_space(4.0);
+            ui.label(RichText::new(t!("welcome-intro")).color(MUTED));
+            ui.add_space(14.0);
+            step(ui, 1, &t!("welcome-step-install"));
+            code_line(ui, INSTALL_CMD);
+            ui.add_space(10.0);
+            step(ui, 2, &t!("welcome-step-expose"));
+            ui.add_space(10.0);
+            step(ui, 3, &t!("welcome-step-token"));
+            code_line(ui, TOKEN_CMD);
+            ui.add_space(16.0);
+            add = theme::primary_button(ui, true, t!("button-add-server")).clicked();
+        });
+        if add {
+            self.dialog = Some(new_server_dialog());
+        }
+    }
+
+    fn draw_open_list(&mut self, ui: &mut egui::Ui) {
+        let mut todo: Todo = Vec::new();
+        let time = ui.input(|i| i.time);
+        let current = self.current_server();
+        centered_card(ui, |ui| {
+            ui.heading(t!("open-title"));
+            ui.add_space(4.0);
+            ui.label(RichText::new(t!("open-hint")).color(MUTED));
+            ui.add_space(12.0);
+            let mut any = false;
+            egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                for v in &self.servers {
+                    // agrupado por servidor; fora do ar continua listado, esmaecido
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 22.0), egui::Sense::hover());
+                        theme::link_glyph(ui.painter(), r, v.link(), time);
+                        let up = v.online();
+                        ui.label(
+                            RichText::new(&v.server.name)
+                                .strong()
+                                .color(if up { TEXT } else { MUTED }),
+                        );
+                        match &v.conn {
+                            Conn::Offline(e) => {
+                                ui.label(
+                                    RichText::new(t!("server-down-retry", secs = self.server_retry_in(v)))
+                                        .small()
+                                        .color(MUTED),
+                                )
+                                .on_hover_text(&e.summary);
+                            }
+                            Conn::Connecting => {
+                                ui.label(RichText::new(t!("server-connecting")).small().color(MUTED));
+                            }
+                            Conn::Online => {}
+                        }
+                    });
+                    if v.tree.is_empty() {
+                        ui.add_space(6.0);
+                        continue;
+                    }
+                    ui.indent(("open-list", &v.server.name), |ui| {
+                        if !v.online() {
+                            ui.set_opacity(0.55);
+                        }
+                        for s in &v.tree {
+                            any = true;
+                            let (srv, sid) = (v.server.name.clone(), s.session.id);
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .selectable_label(false, RichText::new(&s.session.name).color(TEXT))
+                                    .clicked()
+                                {
+                                    todo.push(Box::new(move |a| a.open(&srv, sid, None, None)));
+                                }
+                                ui.label(
+                                    RichText::new(t!("session-windows", windows = s.session.windows))
+                                        .small()
+                                        .color(FAINT),
+                                );
+                            });
+                        }
+                    });
+                    ui.add_space(6.0);
+                }
+            });
+            if !any {
+                ui.label(RichText::new(t!("open-none")).color(MUTED));
+                if let Some(s) = current {
+                    ui.add_space(8.0);
+                    if theme::primary_button(ui, true, t!("button-new-session-on", server = &s)).clicked() {
+                        todo.push(Box::new(move |a| a.ask_new_session(&s)));
+                    }
+                }
+            }
+        });
+        for f in todo {
+            f(self);
+        }
+    }
+
+    // ---------- Diálogos ----------
+
+    fn draw_dialog(&mut self, ctx: &egui::Context) {
+        let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid)).collect();
+        let palette_items = palette_items(&self.servers);
+        let Some(dialog) = &mut self.dialog else { return };
+        let enter = ctx.input(|i| i.key_pressed(Key::Enter));
+        let esc = ctx.input(|i| i.key_pressed(Key::Escape));
+        let (up, down) = ctx.input(|i| (i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowDown)));
+        let mut close = false;
+        let mut submit = false;
+        let mut test = false;
+        let mut save_anyway = false;
+        let mut open_pick: Option<(String, u32)> = None;
+
+        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22));
+        egui::Modal::new(egui::Id::unique("tmuxlive-dialog"))
+            .backdrop_color(theme::SCRIM)
+            .frame(frame)
+            .show(ctx, |ui| {
+                ui.set_width(460.0);
+                match dialog {
+                    Dialog::Server {
+                        editing,
+                        form,
+                        busy,
+                        error,
+                        reveal,
+                        focus,
+                        ack_http,
+                        orig_url,
+                    } => {
+                        ui.heading(if editing.is_some() {
+                            t!("dialog-edit-server")
+                        } else {
+                            t!("dialog-add-server")
+                        });
+                        ui.add_space(10.0);
+                        ui.label(t!("field-url"));
+                        let url = ui.add(
+                            egui::TextEdit::singleline(&mut form.url)
+                                .hint_text(t!("field-url-hint"))
+                                .desired_width(f32::INFINITY),
+                        );
+                        if std::mem::take(focus) {
+                            url.request_focus();
+                        }
+                        let url_problem = url_problem(&form.url);
+                        if let Some(p) = &url_problem {
+                            ui.label(RichText::new(p).small().color(theme::DOWN));
+                        }
+                        let exposed = url_problem.is_none() && is_exposed(&form.url);
+                        if exposed {
+                            ui.horizontal_wrapped(|ui| {
+                                theme::glyph_slot(ui, Link::Exposed);
+                                ui.label(RichText::new(t!("warn-http")).small().color(theme::EXPOSED));
+                            });
+                            // a URL mudou: a confirmação dada para a antiga não vale para a nova
+                            if !orig_url.is_empty() && form.url.trim() != orig_url.trim() && *ack_http {
+                                *orig_url = String::new();
+                                *ack_http = false;
+                            }
+                            ui.checkbox(ack_http, RichText::new(t!("warn-http-ack")).small());
+                        } else {
+                            *ack_http = false;
+                            ui.label(RichText::new(t!("field-url-help")).small().color(FAINT));
+                        }
+                        ui.add_space(8.0);
+                        ui.label(t!("field-token"));
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut form.token)
+                                    .password(!*reveal)
+                                    .desired_width(ui.available_width() - 92.0),
+                            );
+                            let label = if *reveal { t!("button-hide") } else { t!("button-show") };
+                            if ui.button(label).clicked() {
+                                *reveal = !*reveal;
+                            }
+                        });
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(t!("field-token-help")).small().color(FAINT));
+                            code_line(ui, TOKEN_CMD);
+                        });
+                        ui.add_space(8.0);
+                        ui.label(t!("field-name-optional"));
+                        let hint = if form.url.trim().is_empty() {
+                            t!("field-name-hint")
+                        } else {
+                            config::name_from_url(form.url.trim())
+                        };
+                        ui.add(
+                            egui::TextEdit::singleline(&mut form.name)
+                                .hint_text(RichText::new(hint).italics().color(FAINT))
+                                .desired_width(f32::INFINITY),
+                        );
+                        ui.add_space(6.0);
+                        egui::CollapsingHeader::new(t!("cf-access-section"))
+                            .default_open(form.cf_access_client_id.as_deref().is_some_and(|s| !s.is_empty()))
+                            .show(ui, |ui| {
+                                ui.label(RichText::new(t!("cf-access-help")).small().color(FAINT));
+                                let id = form.cf_access_client_id.get_or_insert_default();
+                                ui.add(
+                                    egui::TextEdit::singleline(id)
+                                        .hint_text(t!("cf-client-id-hint"))
+                                        .desired_width(f32::INFINITY),
+                                );
+                                let secret = form.cf_access_client_secret.get_or_insert_default();
+                                ui.add(
+                                    egui::TextEdit::singleline(secret)
+                                        .password(true)
+                                        .hint_text(t!("cf-client-secret-hint"))
+                                        .desired_width(f32::INFINITY),
+                                );
+                            });
+                        if let Some(e) = error {
+                            ui.add_space(8.0);
+                            ui.label(RichText::new(&e.summary).color(theme::DOWN));
+                            if e.detail != e.summary {
+                                egui::CollapsingHeader::new(RichText::new(t!("details")).small())
+                                    .id_salt("srv-err-details")
+                                    .show(ui, |ui| {
+                                        ui.label(RichText::new(&e.detail).small().color(FAINT));
+                                    });
+                            }
+                        }
+                        ui.add_space(12.0);
+                        ui.horizontal(|ui| {
+                            let filled = !form.url.trim().is_empty() && !form.token.trim().is_empty();
+                            let can = !*busy && filled && url_problem.is_none() && (!exposed || *ack_http);
+                            let label = if exposed {
+                                t!("button-save-http")
+                            } else {
+                                t!("button-test-save")
+                            };
+                            let save = theme::primary_button(ui, can, label);
+                            let save = if exposed && !*ack_http {
+                                save.on_disabled_hover_text(t!("save-http-needs-ack"))
+                            } else {
+                                save
+                            };
+                            if save.clicked() || (can && enter) {
+                                test = true;
+                            }
+                            if error.as_ref().is_some_and(|e| e.kind.is_network())
+                                && ui
+                                    .add_enabled(
+                                        !*busy && (!exposed || *ack_http),
+                                        egui::Button::new(t!("button-save-anyway")),
+                                    )
+                                    .clicked()
+                            {
+                                save_anyway = true;
+                            }
+                            if ui.button(t!("button-cancel")).clicked() || esc {
+                                close = true;
+                            }
+                            if *busy {
+                                ui.spinner();
+                            }
+                        });
+                    }
+                    Dialog::Input {
+                        title,
+                        label,
+                        button,
+                        value,
+                        focus,
+                        error,
+                        action,
+                        ..
+                    } => {
+                        let required = !matches!(action, Action::NewWindow(_) | Action::NewSession);
+                        ui.heading(title.as_str());
+                        ui.add_space(10.0);
+                        ui.label(label.as_str());
+                        let r = ui.add(egui::TextEdit::singleline(value).desired_width(f32::INFINITY));
+                        if std::mem::take(focus) {
+                            r.request_focus();
+                        }
+                        if r.changed() {
+                            *error = None;
+                        }
+                        if let Some(e) = error {
+                            ui.label(RichText::new(e.as_str()).small().color(theme::DOWN));
+                        }
+                        ui.add_space(12.0);
+                        ui.horizontal(|ui| {
+                            let ok = !required || !value.trim().is_empty();
+                            if theme::primary_button(ui, ok, button.clone()).clicked() {
+                                submit = true;
+                            }
+                            if enter {
+                                // validação no próprio diálogo: ele não fecha com o campo vazio
+                                if ok {
+                                    submit = true;
+                                } else {
+                                    *error = Some(t!("toast-empty-text"));
+                                }
+                            }
+                            if ui.button(t!("button-cancel")).clicked() || esc {
+                                close = true;
+                            }
+                        });
+                    }
+                    Dialog::Confirm {
+                        title, body, button, ..
+                    } => {
+                        ui.heading(title.as_str());
+                        ui.add_space(8.0);
+                        ui.label(body.as_str());
+                        ui.add_space(14.0);
+                        ui.horizontal(|ui| {
+                            // confirmação destrutiva: Cancelar vem primeiro e o Enter
+                            // cancela, para um Enter do terminal não encerrar nada
+                            let cancel = ui.button(t!("button-cancel"));
+                            if cancel.clicked() || esc || enter {
+                                close = true;
+                            }
+                            if theme::danger_button(ui, button.clone()).clicked() {
+                                submit = true;
+                            }
+                        });
+                    }
+                    Dialog::Palette { query, selected } => {
+                        ui.heading(t!("palette-title"));
+                        ui.add_space(8.0);
+                        let r = ui.add(
+                            egui::TextEdit::singleline(query)
+                                .hint_text(t!("palette-hint"))
+                                .desired_width(f32::INFINITY),
+                        );
+                        r.request_focus();
+                        let q = query.trim().to_lowercase();
+                        let all: Vec<&(String, u32, String, Link)> = palette_items
+                            .iter()
+                            .filter(|(_, _, label, _)| q.is_empty() || label.to_lowercase().contains(&q))
+                            .collect();
+                        let hidden = all.len().saturating_sub(12);
+                        let hits = &all[..all.len().min(12)];
+                        if down {
+                            *selected = (*selected + 1).min(hits.len().saturating_sub(1));
+                        }
+                        if up {
+                            *selected = selected.saturating_sub(1);
+                        }
+                        *selected = (*selected).min(hits.len().saturating_sub(1));
+                        ui.add_space(6.0);
+                        if hits.is_empty() {
+                            ui.label(RichText::new(t!("palette-empty")).color(MUTED));
+                        }
+                        for (i, (srv, sid, label, link)) in hits.iter().enumerate() {
+                            let fill = if i == *selected {
+                                theme::SELECTED
+                            } else {
+                                egui::Color32::TRANSPARENT
+                            };
+                            let open = open_tabs.contains(&(srv.clone(), *sid));
+                            let row = egui::Frame::new()
+                                .fill(fill)
+                                .corner_radius(egui::CornerRadius::same(5))
+                                .inner_margin(egui::Margin::symmetric(6, 2))
+                                .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    ui.horizontal(|ui| {
+                                        theme::glyph_slot(ui, *link);
+                                        ui.label(RichText::new(label.as_str()).color(TEXT));
+                                        if open {
+                                            ui.label(RichText::new(t!("session-open-mark")).small().color(FAINT));
+                                        }
+                                    });
+                                })
+                                .response
+                                .interact(egui::Sense::click());
+                            if row.clicked() {
+                                open_pick = Some((srv.clone(), *sid));
+                            }
+                        }
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(t!("palette-footer")).small().color(FAINT));
+                            if hidden > 0 {
+                                ui.label(RichText::new(t!("palette-more", n = hidden)).small().color(FAINT));
+                            }
+                        });
+                        if enter && let Some((srv, sid, _, _)) = hits.get(*selected) {
+                            open_pick = Some((srv.clone(), *sid));
+                        }
+                        if esc {
+                            close = true;
+                        }
+                    }
+                }
+            });
+
+        if test {
+            self.test_server();
+        } else if save_anyway {
+            if let Some(Dialog::Server { form, .. }) = &self.dialog {
+                let s = Self::normalized_form(form);
+                self.save_server(s);
+            }
+        } else if let Some((srv, sid)) = open_pick {
+            self.dialog = None;
+            self.open(&srv, sid, None, None);
+        } else if submit {
+            match self.dialog.take() {
+                Some(Dialog::Input {
+                    server, value, action, ..
+                }) => self.run_action(&server, action, value.trim().to_string()),
+                Some(Dialog::Confirm { server, action, .. }) => self.run_action(&server, action, String::new()),
+                other => self.dialog = other,
+            }
+            self.focus_terminal = true;
+        } else if close {
+            self.dialog = None;
+            self.focus_terminal = true;
+        }
+    }
+
+    fn draw_help(&mut self, ctx: &egui::Context) {
+        let mut open = self.help_open;
+        let mut check = false;
+        if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            open = false;
+        }
+        let time = ctx.input(|i| i.time);
+        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22));
+        let max_h = (ctx.content_rect().height() - 120.0).max(240.0);
+        let modal = egui::Modal::new(egui::Id::unique("tmuxlive-help"))
+            .backdrop_color(theme::SCRIM)
+            .frame(frame)
+            .show(ctx, |ui| {
+                ui.set_width(600.0);
+                ui.horizontal(|ui| {
+                    ui.heading(t!("help-title"));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if theme::icon_button(ui, Icon::Close, t!("dismiss")).clicked() {
+                            open = false;
+                        }
+                    });
+                });
+                ui.add_space(8.0);
+                egui::ScrollArea::vertical()
+                    .max_height(max_h)
+                    .min_scrolled_height(max_h.min(680.0))
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                    .show(ui, |ui| {
+                        // legenda do traço de conexão, a linguagem central do app
+                        ui.label(RichText::new(t!("help-legend")).strong());
+                        ui.add_space(4.0);
+                        for link in [
+                            Link::Secure,
+                            Link::Exposed,
+                            Link::Connecting,
+                            Link::Reconnecting,
+                            Link::Down,
+                        ] {
+                            ui.horizontal(|ui| {
+                                let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 20.0), egui::Sense::hover());
+                                theme::link_glyph(ui.painter(), r, link, time);
+                                ui.label(link_text(link));
+                            });
+                        }
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(t!("help-shortcuts")).strong());
+                        let groups: [(String, Vec<(String, String)>); 3] = [
+                            (
+                                t!("help-group-sessions"),
+                                vec![
+                                    (shortcut("P"), t!("help-key-palette")),
+                                    (shortcut("T"), t!("help-key-new-session")),
+                                    (shortcut("R"), t!("help-key-rename")),
+                                    (shortcut("W"), t!("help-key-close-tab")),
+                                    ("Ctrl+PgUp / Ctrl+PgDn".to_string(), t!("help-key-cycle")),
+                                    (shortcut("E"), t!("help-key-rail")),
+                                ],
+                            ),
+                            (
+                                t!("help-group-panes"),
+                                vec![
+                                    (format!("{} / {}", shortcut("D"), shortcut("S")), t!("help-key-split")),
+                                    (shortcut("N"), t!("help-key-new-window")),
+                                    (shortcut("Z"), t!("help-key-zoom")),
+                                    (shortcut("K"), t!("help-key-send")),
+                                ],
+                            ),
+                            (
+                                t!("help-group-view"),
+                                vec![
+                                    ("Ctrl+Shift+C / Ctrl+Shift+V".to_string(), t!("help-key-copy-paste")),
+                                    (format!("{} / − / 0", shortcut("=")), t!("help-key-font")),
+                                    ("F1".to_string(), t!("help-key-help")),
+                                ],
+                            ),
+                        ];
+                        for (gi, (title, keys)) in groups.iter().enumerate() {
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(title.as_str()).small().color(MUTED));
+                            egui::Grid::new(("shortcuts", gi))
+                                .num_columns(2)
+                                .min_col_width(215.0)
+                                .spacing([16.0, 6.0])
+                                .show(ui, |ui| {
+                                    for (k, what) in keys {
+                                        ui.label(RichText::new(k.as_str()).monospace().color(TEXT));
+                                        ui.label(what.as_str());
+                                        ui.end_row();
+                                    }
+                                });
+                        }
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(t!("help-mouse")).color(MUTED));
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(t!("help-config")).strong());
+                        code_line(ui, &config::path().map(|p| p.display().to_string()).unwrap_or_default());
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(t!("help-docs")).strong());
+                        ui.horizontal(|ui| {
+                            if ui.link(DOCS_URL).clicked() {
+                                open_url(DOCS_URL);
+                            }
+                            if ui.small_button(t!("button-copy")).clicked() {
+                                ui.ctx().copy_text(DOCS_URL.to_string());
+                            }
+                        });
+                        ui.add_space(10.0);
+                        if let Some(n) = &self.update_notice {
+                            ui.label(RichText::new(n.as_str()).color(theme::EXPOSED));
+                        }
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(format!("TmuxLive {}", env!("CARGO_PKG_VERSION"))).color(MUTED));
+                            if ui
+                                .add_enabled(!self.checking_update, egui::Button::new(t!("version-check-tooltip")))
+                                .clicked()
+                            {
+                                check = true;
+                            }
+                        });
+                    });
+            });
+        if modal.should_close() {
+            open = false;
+        }
+        if self.help_open && !open {
+            self.focus_terminal = true;
+        }
+        self.help_open = open;
+        if check {
+            self.check_updates();
+        }
+    }
+
+    fn check_updates(&mut self) {
+        self.checking_update = true;
+        self.ok(t!("update-checking"));
+        self.spawn(async {
+            Msg::Update {
+                manual: true,
+                result: tmuxlive_client::update::check_now()
+                    .await
+                    .map(Some)
+                    .map_err(|e| errors::explain(&e)),
+            }
+        });
+    }
+
+    // ---------- Barra de status ----------
+
+    fn draw_status(&mut self, ui: &mut egui::Ui) {
+        if self.dialog.is_some() || self.help_open {
+            ui.disable();
+        }
+        let time = ui.input(|i| i.time);
+        let mut dismiss = false;
+        ui.horizontal(|ui| {
+            ui.set_min_height(30.0);
+            // o resumo do link nunca sai daqui; avisos vêm depois dele
+            if let Some(tab) = self.active_tab() {
+                let link = self.tab_link(tab);
+                let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 20.0), egui::Sense::hover());
+                theme::link_glyph(ui.painter(), r, link, time);
+                ui.label(RichText::new(format!("{} · {}", tab.server, tab.name)).color(TEXT));
+                // a versão longa de "sem HTTPS" já está na tira de abas
+                let text = if link == Link::Exposed {
+                    t!("link-exposed-short")
+                } else {
+                    link_text(link)
+                };
+                ui.label(RichText::new(text).color(link_tone(link)));
+            } else if !self.servers.is_empty() {
+                let online = self.servers.iter().filter(|v| v.online()).count();
+                ui.label(RichText::new(t!("status-servers", online = online, total = self.servers.len())).color(MUTED));
+            }
+            // avisos com "Reabrir" ficam o dobro do tempo
+            let notice_live = self.notice.as_ref().is_some_and(|n| {
+                n.error || n.at.elapsed() < if n.reopen.is_some() { NOTICE_OK * 2 } else { NOTICE_OK }
+            });
+            let mut reopen = None;
+            if let Some(n) = self.notice.as_ref().filter(|_| notice_live) {
+                ui.separator();
+                let color = if n.error { theme::DOWN } else { theme::LINK };
+                let r = ui.add(egui::Label::new(RichText::new(&n.text).color(color)).truncate());
+                if let Some(d) = &n.detail {
+                    r.on_hover_text(d);
+                }
+                if n.error && theme::icon_button(ui, Icon::Close, t!("dismiss")).clicked() {
+                    dismiss = true;
+                }
+                if let Some(r) = &n.reopen
+                    && ui
+                        .add(egui::Button::new(t!("button-reopen")).min_size(egui::vec2(0.0, 24.0)))
+                        .clicked()
+                {
+                    reopen = Some(r.clone());
+                }
+            }
+            if let Some((server, sid)) = reopen {
+                self.notice = None;
+                self.open(&server, sid, None, None);
+            }
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(t!("help-button")).on_hover_text(t!("help-tooltip")).clicked() {
+                    self.help_open = !self.help_open;
+                }
+                self.language_picker(ui);
+                ui.separator();
+                let size = egui::vec2(32.0, 24.0);
+                if ui
+                    .add(egui::Button::new("A+").min_size(size))
+                    .on_hover_text(t!("font-size-tooltip"))
+                    .clicked()
+                {
+                    self.set_font(self.font.size + 1.0);
+                }
+                ui.label(RichText::new(format!("{}", self.font.size as u32)).color(MUTED));
+                if ui
+                    .add(egui::Button::new("A−").min_size(size))
+                    .on_hover_text(t!("font-size-tooltip"))
+                    .clicked()
+                {
+                    self.set_font(self.font.size - 1.0);
+                }
+                if let Some(n) = &self.update_notice
+                    && ui
+                        .button(RichText::new(t!("update-available-short")).color(theme::EXPOSED))
+                        .on_hover_text(n.as_str())
+                        .clicked()
+                {
+                    self.help_open = true;
+                }
+                let live = self.active_tab().is_some_and(|t| matches!(t.state, TabState::Live));
+                if live && !self.terminal_focused && self.dialog.is_none() && !self.help_open {
+                    ui.label(RichText::new(t!("hint-click-terminal")).small().color(FAINT));
+                }
+            });
+        });
+        if dismiss {
+            self.notice = None;
+        }
+    }
+
+    /// Escolha do idioma: automático (o do sistema) ou um fixo, salvo no client.toml.
+    fn language_picker(&mut self, ui: &mut egui::Ui) {
+        let saved = self.cfg.language.as_deref().and_then(Lang::from_code);
+        let mut choice = saved;
+        let label = |l: Option<Lang>| match l {
+            None => t!("language-system"),
+            Some(l) => l.native_name().to_string(),
+        };
+        let shown = match saved {
+            None => t!("language-auto-short", code = short_lang(i18n::current())),
+            Some(l) => short_lang(l).to_string(),
+        };
+        egui::ComboBox::from_id_salt("language")
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut choice, None, label(None));
+                for l in Lang::ALL {
+                    ui.selectable_value(&mut choice, Some(l), label(Some(l)));
+                }
+            })
+            .response
+            .on_hover_text(t!("language-tooltip"));
+        if choice != saved {
+            self.cfg.language = choice.map(|l| l.code().to_string());
+            i18n::set(i18n::resolve(self.cfg.language.as_deref()));
+            self.save_config();
+            self.focus_terminal = true;
+        }
+    }
+}
+
+// ---------- Auxiliares de desenho ----------
+
+fn new_server_dialog() -> Dialog {
+    Dialog::Server {
+        editing: None,
+        form: Server::default(),
+        busy: false,
+        error: None,
+        reveal: false,
+        focus: true,
+        ack_http: false,
+        orig_url: String::new(),
+    }
+}
+
+/// Nome curto do idioma, na própria língua.
+fn short_lang(l: Lang) -> &'static str {
+    match l {
+        Lang::PtBr => "Português",
+        Lang::En => "English",
+    }
+}
+
+/// Texto de atalho num menu, só onde o atalho vale (a aba ativa).
+fn hint(on: bool, key: &str) -> String {
+    if on { shortcut(key) } else { String::new() }
+}
+
+fn rail_ids_key() -> egui::Id {
+    egui::Id::unique("tmuxlive-rail-ids")
+}
+
+/// Registra uma linha do trilho (Ctrl+Shift+E foca a primeira; as setas do
+/// egui andam entre elas) e desenha um
+/// contorno de foco próprio (diferente da pílula de seleção).
+fn rail_item(ui: &egui::Ui, r: &egui::Response) {
+    ui.ctx()
+        .data_mut(|d| d.get_temp_mut_or_default::<Vec<egui::Id>>(rail_ids_key()).push(r.id));
+    if r.has_focus() {
+        ui.painter().rect_stroke(
+            r.rect.expand(2.0),
+            egui::CornerRadius::same(6),
+            egui::Stroke::new(2.0, TEXT),
+            egui::StrokeKind::Outside,
+        );
+    }
+}
+
+/// O que impede a URL de ser usada, já enquanto se digita (vazia ainda não é erro).
+fn url_problem(url: &str) -> Option<String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return None;
+    }
+    let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else {
+        return Some(t!("error-url-scheme"));
+    };
+    let host = rest.split(['/', ':', '?', '#']).next().unwrap_or_default();
+    host.is_empty().then(|| t!("error-url-invalid", url = url))
+}
+
+/// Atalho com Ctrl+Shift (Cmd+Shift no macOS).
+fn shortcut(key: &str) -> String {
+    let cmd = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+    format!("{cmd}+Shift+{key}")
+}
+
+/// Erros que se resolvem editando o servidor (endereço, certificado, token).
+fn needs_edit(e: &Explained) -> bool {
+    matches!(
+        e.kind,
+        errors::Kind::Dns | errors::Kind::Tls | errors::Kind::Problem(errors::Problem::Token)
+    ) || matches!(
+        e.kind,
+        errors::Kind::Problem(errors::Problem::AccessToken | errors::Problem::AccessLogin)
+    )
+}
+
+/// Programas rodando nos painéis da sessão, sem repetição, para a confirmação.
+fn session_commands(s: &TreeSession) -> String {
+    let mut seen: Vec<String> = Vec::new();
+    for p in s.window_list.iter().flat_map(|w| &w.pane_list) {
+        if !seen.contains(&p.current_command) {
+            seen.push(p.current_command.clone());
+        }
+    }
+    seen.join(", ")
+}
+
+/// Abre uma URL no navegador do sistema.
+fn open_url(url: &str) {
+    let cmd = if cfg!(target_os = "macos") {
+        ("open", vec![url])
+    } else if cfg!(windows) {
+        ("cmd", vec!["/C", "start", "", url])
+    } else {
+        ("xdg-open", vec![url])
+    };
+    let _ = std::process::Command::new(cmd.0).args(cmd.1).spawn();
+}
+
+/// URL http que sai da máquina: o token trafegaria aberto.
+fn is_exposed(url: &str) -> bool {
+    let url = url.trim();
+    !url.is_empty() && Client::new(url, String::new(), None).is_ok_and(|c| !c.is_secure())
+}
+
+fn link_text(link: Link) -> String {
+    match link {
+        Link::Secure => t!("link-secure"),
+        Link::Exposed => t!("link-exposed"),
+        Link::Connecting => t!("link-connecting"),
+        Link::Reconnecting => t!("link-reconnecting"),
+        Link::Down => t!("link-down"),
+    }
+}
+
+/// Cor do texto do estado: só os estados que pedem atenção ganham cor.
+fn link_tone(link: Link) -> egui::Color32 {
+    match link {
+        Link::Secure => MUTED,
+        other => other.color(),
+    }
+}
+
+fn server_tooltip(v: &ServerView) -> String {
+    format!("{}\n{}", v.server.url, link_text(v.link()))
+}
+
+/// Sessões de todos os servidores (os fora do ar com a última árvore conhecida),
+/// para a busca rápida.
+fn palette_items(servers: &[ServerView]) -> Vec<(String, u32, String, Link)> {
+    servers
+        .iter()
+        .flat_map(|v| {
+            v.tree.iter().map(|s| {
+                (
+                    v.server.name.clone(),
+                    s.session.id,
+                    format!("{} · {}", v.server.name, s.session.name),
+                    v.link(),
+                )
+            })
+        })
+        .collect()
+}
+
+fn centered_card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    ui.vertical_centered(|ui| {
+        ui.add_space((ui.available_height() * 0.14).max(24.0));
+        egui::Frame::new()
+            .fill(theme::RAIL)
+            .stroke(egui::Stroke::new(1.0, theme::EDGE))
+            .corner_radius(egui::CornerRadius::same(8))
+            .inner_margin(egui::Margin::same(24))
+            .show(ui, |ui| {
+                ui.set_max_width(540.0);
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), add);
+            });
+    });
+}
+
+fn step(ui: &mut egui::Ui, n: u32, text: &str) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(format!("{n}.")).strong().color(TEXT));
+        ui.label(RichText::new(text).color(TEXT));
+    });
+}
+
+/// Linha de código selecionável com botão de copiar.
+fn code_line(ui: &mut egui::Ui, code: &str) {
+    ui.horizontal(|ui| {
+        egui::Frame::new()
+            .fill(theme::FIELD)
+            .corner_radius(egui::CornerRadius::same(5))
+            .inner_margin(egui::Margin::symmetric(8, 4))
+            .show(ui, |ui| {
+                ui.add(egui::Label::new(RichText::new(code).monospace().color(TEXT)).selectable(true));
+            });
+        if ui.small_button(t!("button-copy")).clicked() {
+            ui.ctx().copy_text(code.to_string());
+        }
+    });
+}
+
+impl eframe::App for DesktopApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.drain();
+        self.periodic();
+        self.shortcuts(&ctx);
+
+        egui::Panel::bottom("status")
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::RAIL)
+                    .inner_margin(egui::Margin::symmetric(10, 2)),
+            )
+            .show(ui, |ui| self.draw_status(ui));
+        egui::Panel::left("servers")
+            .resizable(true)
+            .default_size(270.0)
+            .min_size(200.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::RAIL)
+                    .inner_margin(egui::Margin::symmetric(10, 4)),
+            )
+            .show(ui, |ui| {
+                self.draw_sidebar(ui);
+                // clique de mouse no trilho (expandir, trocar de sessão) devolve o teclado
+                // ao terminal; o teclado no trilho (Ctrl+Shift+E) segue no trilho
+                if ui.input(|i| i.pointer.any_click()) && ui.ui_contains_pointer() && self.active.is_some() {
+                    self.focus_terminal = true;
+                }
+            });
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(term::BG).inner_margin(egui::Margin::same(4)))
+            .show(ui, |ui| self.draw_central(ui));
+        self.draw_dialog(&ctx);
+        if self.help_open {
+            self.draw_help(&ctx);
+        }
+
+        // atualizações periódicas, contagens regressivas e o fim dos avisos
+        ctx.request_repaint_after(Duration::from_millis(500));
+    }
+}

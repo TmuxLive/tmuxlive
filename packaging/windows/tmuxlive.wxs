@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Instalador MSI do cliente tmuxlive (WiX Toolset v5).
+  Instalador MSI do app TmuxLive (WiX Toolset v5), com atalho "TmuxLive" no
+  Menu Iniciar.
 
   Instala POR USUÁRIO em %LOCALAPPDATA%\Programs\TmuxLive, sem pedir
   administrador. Assim o próprio tmuxlive consegue se atualizar (o auto-update
@@ -21,9 +22,12 @@
     <MajorUpgrade DowngradeErrorMessage="Uma versão mais nova do TmuxLive já está instalada." />
     <MediaTemplate EmbedCab="yes" />
 
+    <Icon Id="TmuxLiveIcon" SourceFile="packaging\desktop\tmuxlive.ico" />
+    <Property Id="ARPPRODUCTICON" Value="TmuxLiveIcon" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/TmuxLive/tmuxlive" />
     <Property Id="ARPNOMODIFY" Value="1" />
 
+    <StandardDirectory Id="ProgramMenuFolder" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="TmuxLive" />
@@ -35,10 +39,17 @@
         <File Id="TmuxliveExe" Source="$(var.BinDir)\tmuxlive.exe" />
         <!-- Em instalações por usuário, o KeyPath precisa ser uma chave em HKCU. -->
         <RegistryValue Root="HKCU" Key="Software\TmuxLive" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
-        <!-- Coloca o tmuxlive no PATH do usuário. -->
-        <Environment Id="UserPath" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="no" Permanent="no" />
         <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
         <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+      </Component>
+      <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder" Guid="8EA383C7-F4EC-4BD8-B86A-E3CFE5EE0301">
+        <Shortcut Id="TmuxLiveShortcut"
+                  Name="TmuxLive"
+                  Description="Sessões tmux dos seus servidores"
+                  Target="[INSTALLFOLDER]tmuxlive.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="TmuxLiveIcon" />
+        <RegistryValue Root="HKCU" Key="Software\TmuxLive" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </Feature>
   </Package>

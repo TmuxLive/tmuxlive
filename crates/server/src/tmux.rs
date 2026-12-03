@@ -379,6 +379,24 @@ impl Tmux {
         Ok(())
     }
 
+    /// Rola o histórico do painel pelo copy-mode do tmux (`-e`: sai sozinho ao
+    /// voltar ao fim), funcionando mesmo sem `mouse on`.
+    pub async fn scroll_pane(&self, id: u32, lines: i32) -> Result<()> {
+        let target = format!("%{id}");
+        let n = lines.unsigned_abs().clamp(1, 500).to_string();
+        if lines > 0 {
+            self.run(&["copy-mode", "-e", "-t", &target]).await?;
+            self.run(&["send-keys", "-t", &target, "-X", "-N", &n, "scroll-up"])
+                .await?;
+        } else if lines < 0 {
+            // fora do copy-mode não há o que rolar para baixo: não é erro
+            let _ = self
+                .run(&["send-keys", "-t", &target, "-X", "-N", &n, "scroll-down"])
+                .await;
+        }
+        Ok(())
+    }
+
     pub async fn kill_pane(&self, id: u32) -> Result<()> {
         self.run(&["kill-pane", "-t", &format!("%{id}")]).await?;
         Ok(())

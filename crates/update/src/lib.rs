@@ -101,7 +101,10 @@ impl InstallMethod {
             InstallMethod::Arch => format!("yay -Syu {pkg}-bin"),
             InstallMethod::Flatpak => format!("flatpak update {FLATPAK_ID}"),
             InstallMethod::Homebrew => format!("brew upgrade {pkg}"),
-            InstallMethod::Standalone => format!("{pkg} update"),
+            InstallMethod::Standalone => match program {
+                Program::Client => "reabra o TmuxLive".to_string(),
+                Program::Server => format!("{pkg} update"),
+            },
         }
     }
 }
@@ -132,14 +135,23 @@ fn detect_from(exe: &Path, in_flatpak: bool, program: Program, exists: &dyn Fn(&
     InstallMethod::Standalone
 }
 
-/// Alvo usado nos nomes dos pacotes publicados (Linux é sempre musl estático).
-pub fn release_target() -> String {
-    TARGET.replace("-linux-gnu", "-linux-musl")
+/// Alvo usado nos nomes dos pacotes publicados para `program`. No Linux, o
+/// servidor é musl estático e o app gráfico usa glibc (precisa carregar as
+/// bibliotecas de Wayland/X11/OpenGL do sistema).
+pub fn release_target(program: Program) -> String {
+    release_target_for(TARGET, program)
+}
+
+fn release_target_for(target: &str, program: Program) -> String {
+    match program {
+        Program::Server => target.replace("-linux-gnu", "-linux-musl"),
+        Program::Client => target.replace("-linux-musl", "-linux-gnu"),
+    }
 }
 
 /// Nome do pacote de uma versão para este alvo.
-pub fn archive_name(tag: &str) -> String {
-    format!("tmuxlive-{tag}-{}.tar.gz", release_target())
+pub fn archive_name(tag: &str, program: Program) -> String {
+    format!("tmuxlive-{tag}-{}.tar.gz", release_target(program))
 }
 
 // ---------------- Verificação ----------------
@@ -330,7 +342,7 @@ impl Updater {
         verify_manifest(&key, &manifest, &String::from_utf8_lossy(&sig))?;
         let sums = parse_manifest(&String::from_utf8_lossy(&manifest));
 
-        let name = archive_name(&rel.tag);
+        let name = archive_name(&rel.tag, self.program);
         let expected = sums
             .get(&name)
             .ok_or_else(|| anyhow!("o manifesto assinado não lista {name}"))?;
@@ -492,7 +504,13 @@ mod tests {
 
     #[test]
     fn archive_names() {
-        assert!(archive_name("v1.2.3").starts_with("tmuxlive-v1.2.3-"));
-        assert!(!release_target().contains("linux-gnu"));
+        assert!(archive_name("v1.2.3", Program::Server).starts_with("tmuxlive-v1.2.3-"));
+        let linux = "x86_64-unknown-linux-gnu";
+        assert_eq!(release_target_for(linux, Program::Server), "x86_64-unknown-linux-musl");
+        assert_eq!(release_target_for("x86_64-unknown-linux-musl", Program::Client), linux);
+        assert_eq!(
+            release_target_for("aarch64-apple-darwin", Program::Client),
+            "aarch64-apple-darwin"
+        );
     }
 }

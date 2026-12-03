@@ -46,9 +46,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dist -p '*-linux-musl.tar.gz'
+          # o app (glibc); releases até a v0.4.0 tinham só o cliente de terminal (musl)
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dist -p '*-linux-gnu.tar.gz'
           for arch in x86_64 aarch64; do
-            tar -xzf "dist/tmuxlive-$TAG-$arch-unknown-linux-musl.tar.gz" -C dist
+            tar -xzf "dist/tmuxlive-$TAG-$arch-unknown-linux-gnu.tar.gz" -C dist
           done
 
       - name: Instalar Flatpak e runtimes
@@ -71,8 +72,8 @@ jobs:
           printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
           key=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
           RUNTIME_VERSION="$FLATPAK_RUNTIME_VERSION" bash packaging/flatpak/build-repo.sh flatpak-repo "$key" \
-            "dist/tmuxlive-$TAG-x86_64-unknown-linux-musl/tmuxlive" \
-            "dist/tmuxlive-$TAG-aarch64-unknown-linux-musl/tmuxlive"
+            "dist/tmuxlive-$TAG-x86_64-unknown-linux-gnu/tmuxlive" \
+            "dist/tmuxlive-$TAG-aarch64-unknown-linux-gnu/tmuxlive"
           tar -czf flatpak-repo.tar.gz flatpak-repo
 
       - uses: actions/upload-artifact@v7

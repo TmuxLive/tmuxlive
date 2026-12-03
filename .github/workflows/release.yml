@@ -3,7 +3,7 @@ name: Release
 # Compila, empacota e publica o TmuxLive.
 #
 # Tag `v*` (deve bater com `version` do Cargo.toml da raiz):
-#   git tag v0.3.0 && git push origin v0.3.0
+#   git tag v0.5.0 && git push origin v0.5.0
 # publica a GitHub Release (com SHA256SUMS assinado), os repositórios apt/dnf/
 # Flatpak no GitHub Pages (via publish-repos.yml, a partir dos arquivos da
 # release), a fórmula do Homebrew e os pacotes do AUR.
@@ -86,6 +86,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
+  # Servidor (Linux musl estático) e app (macOS, Windows). O app do Linux é
+  # compilado com glibc no job app-linux.
   build:
     name: ${{ matrix.target }}
     needs: meta
@@ -94,13 +96,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux estático (musl): cliente + servidor, pacotes deb/rpm/archlinux
+          # Linux estático (musl): servidor, pacotes deb/rpm/archlinux
           - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, pkg_arch: amd64 }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, pkg_arch: arm64 }
-          # macOS: só o cliente (distribuído pelo Homebrew)
+          # macOS: app (distribuído pelo Homebrew)
           - { target: aarch64-apple-darwin, os: macos-latest }
           - { target: x86_64-apple-darwin, os: macos-latest }
-          # Windows: só o cliente (MSI + pacote para o auto-update)
+          # Windows: app (MSI + pacote para o auto-update)
           - { target: x86_64-pc-windows-msvc, os: windows-latest }
     env:
       TAG: ${{ needs.meta.outputs.tag }}
@@ -124,9 +126,8 @@ jobs:
       - name: Compilar
         shell: bash
         run: |
-          pkgs="-p tmuxlive"
-          [[ "$TARGET" == *linux* ]] && pkgs="$pkgs -p tmuxlive-server"
-          cargo build --release --locked $pkgs --target "$TARGET"
+          if [[ "$TARGET" == *linux* ]]; then pkg=tmuxlive-server; else pkg=tmuxlive; fi
+          cargo build --release --locked -p "$pkg" --target "$TARGET"
 
       - name: Empacotar (tar.gz)
         shell: bash
@@ -136,25 +137,25 @@ jobs:
           name="tmuxlive-$TAG-$TARGET"
           dir="dist/$name"
           mkdir -p "$dir"
-          cp "target/$TARGET/release/tmuxlive$exe" README.md "$dir/"
+          cp README.md "$dir/"
           if [[ "$TARGET" == *linux* ]]; then
             cp "target/$TARGET/release/tmuxlive-server" "$dir/"
             cp -r deploy "$dir/"
             mkdir -p "$dir/systemd" && cp packaging/systemd/tmuxlive-server.service "$dir/systemd/"
-          fi
-          # sanidade: os binários nativos precisam ao menos responder --version
-          if [[ "$TARGET" != x86_64-apple-darwin ]]; then
-            "$dir/tmuxlive$exe" --version
-            [[ "$TARGET" == *linux* ]] && "$dir/tmuxlive-server" --version
+            "$dir/tmuxlive-server" --version
+          else
+            cp "target/$TARGET/release/tmuxlive$exe" "$dir/"
+            # sanidade: o binário nativo responde --version (o x86_64 roda em ARM só com Rosetta)
+            if [[ "$TARGET" != x86_64-apple-darwin ]]; then "$dir/tmuxlive$exe" --version; fi
           fi
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           rm -rf "$dir"
 
       - name: Verificar binário estático
         if: contains(matrix.target, 'musl')
-        run: file target/${{ matrix.target }}/release/tmuxlive target/${{ matrix.target }}/release/tmuxlive-server
+        run: file target/${{ matrix.target }}/release/tmuxlive-server
 
-      - name: Pacotes deb, rpm e archlinux
+      - name: Pacotes deb, rpm e archlinux do servidor
         if: contains(matrix.target, 'linux')
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -165,7 +166,7 @@ jobs:
           export PATH="$HOME/go/bin:$PATH"
           # o nfpm não expande variáveis nos caminhos: os binários vão para pkg-bin/
           mkdir -p pkg-bin
-          cp "target/$TARGET/release/tmuxlive" "target/$TARGET/release/tmuxlive-server" pkg-bin/
+          cp "target/$TARGET/release/tmuxlive-server" pkg-bin/
           export RPM_SIGNING_KEY_FILE=""
           if [[ -n "${GPG_PRIVATE_KEY:-}" ]]; then
             RPM_SIGNING_KEY_FILE="$RUNNER_TEMP/rpm-signing.asc"
@@ -173,10 +174,8 @@ jobs:
           else
             echo "::warning::sem GPG_PRIVATE_KEY: os .rpm não serão assinados"
           fi
-          for pkg in tmuxlive tmuxlive-server; do
-            for fmt in deb rpm archlinux; do
-              nfpm package -f "packaging/nfpm/$pkg.yaml" -p "$fmt" -t dist/
-            done
+          for fmt in deb rpm archlinux; do
+            nfpm package -f packaging/nfpm/tmuxlive-server.yaml -p "$fmt" -t dist/
           done
           rm -f "$RUNNER_TEMP/rpm-signing.asc"
           ls -l dist/
@@ -199,9 +198,83 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # App no Linux: precisa da glibc (o musl estático não carrega as bibliotecas
+  # de Wayland/X11/OpenGL do sistema). Compilado no Ubuntu 22.04 para rodar em
+  # distros com glibc >= 2.35.
+  app-linux:
+    name: ${{ matrix.target }}
+    needs: meta
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, pkg_arch: amd64 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, pkg_arch: arm64 }
+    env:
+      TAG: ${{ needs.meta.outputs.tag }}
+      VERSION: ${{ needs.meta.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Compilar
+        run: cargo build --release --locked -p tmuxlive --target "$TARGET"
+
+      - name: Empacotar (tar.gz)
+        run: |
+          set -euo pipefail
+          name="tmuxlive-$TAG-$TARGET"
+          dir="dist/$name"
+          icons="$dir/share/icons/hicolor"
+          mkdir -p "$dir/share/applications" "$icons/scalable/apps" "$icons/256x256/apps"
+          cp "target/$TARGET/release/tmuxlive" README.md "$dir/"
+          cp packaging/desktop/io.github.TmuxLive.tmuxlive.desktop "$dir/share/applications/"
+          cp packaging/desktop/tmuxlive.svg "$icons/scalable/apps/io.github.TmuxLive.tmuxlive.svg"
+          cp packaging/desktop/tmuxlive.png "$icons/256x256/apps/io.github.TmuxLive.tmuxlive.png"
+          "$dir/tmuxlive" --version
+          ldd "$dir/tmuxlive"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          rm -rf "$dir"
+
+      - name: Pacotes deb, rpm e archlinux do app
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          ARCH: ${{ matrix.pkg_arch }}
+        run: |
+          set -euo pipefail
+          go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION"
+          export PATH="$HOME/go/bin:$PATH"
+          mkdir -p pkg-bin
+          cp "target/$TARGET/release/tmuxlive" pkg-bin/
+          export RPM_SIGNING_KEY_FILE=""
+          if [[ -n "${GPG_PRIVATE_KEY:-}" ]]; then
+            RPM_SIGNING_KEY_FILE="$RUNNER_TEMP/rpm-signing.asc"
+            printf '%s\n' "$GPG_PRIVATE_KEY" > "$RPM_SIGNING_KEY_FILE"
+          fi
+          for fmt in deb rpm archlinux; do
+            nfpm package -f packaging/nfpm/tmuxlive.yaml -p "$fmt" -t dist/
+          done
+          rm -f "$RUNNER_TEMP/rpm-signing.asc"
+          ls -l dist/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
   release:
     name: Publicar release
-    needs: [meta, build]
+    needs: [meta, build, app-linux]
     if: needs.meta.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -287,8 +360,8 @@ jobs:
           sed -e "s|@VERSION@|$VERSION|" \
               -e "s|@SHA256_AARCH64_DARWIN@|$(sha aarch64-apple-darwin)|" \
               -e "s|@SHA256_X86_64_DARWIN@|$(sha x86_64-apple-darwin)|" \
-              -e "s|@SHA256_AARCH64@|$(sha aarch64-unknown-linux-musl)|" \
-              -e "s|@SHA256_X86_64@|$(sha x86_64-unknown-linux-musl)|" \
+              -e "s|@SHA256_AARCH64@|$(sha aarch64-unknown-linux-gnu)|" \
+              -e "s|@SHA256_X86_64@|$(sha x86_64-unknown-linux-gnu)|" \
               packaging/homebrew/tmuxlive.rb.in > tmuxlive.rb
           mkdir -p ~/.ssh
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/tap_key && chmod 600 ~/.ssh/tap_key
@@ -316,7 +389,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          pattern: pkg-*-linux-musl
+          pattern: pkg-*-linux-*
           path: dist
           merge-multiple: true
       - name: Gerar PKGBUILD
@@ -325,11 +398,13 @@ jobs:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           set -euo pipefail
-          sha() { sha256sum "dist/tmuxlive-$TAG-$1.tar.gz" | cut -d' ' -f1; }
+          # o app usa os pacotes glibc; o servidor, os musl estáticos
+          libc=gnu; [[ "${{ matrix.pkg }}" == tmuxlive-server-bin ]] && libc=musl
+          sha() { sha256sum "dist/tmuxlive-$TAG-$1-unknown-linux-$libc.tar.gz" | cut -d' ' -f1; }
           mkdir -p aur-out
           sed -e "s|@VERSION@|$VERSION|" \
-              -e "s|@SHA256_X86_64@|$(sha x86_64-unknown-linux-musl)|" \
-              -e "s|@SHA256_AARCH64@|$(sha aarch64-unknown-linux-musl)|" \
+              -e "s|@SHA256_X86_64@|$(sha x86_64)|" \
+              -e "s|@SHA256_AARCH64@|$(sha aarch64)|" \
               "packaging/aur/${{ matrix.pkg }}/PKGBUILD.in" > aur-out/PKGBUILD
           cat aur-out/PKGBUILD
       - uses: KSXGitHub/github-actions-deploy-aur@v4.2.0

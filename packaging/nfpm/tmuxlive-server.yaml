@@ -1,4 +1,4 @@
-# Pacotes deb/rpm/archlinux do servidor. Mesmas variáveis de tmuxlive.yaml.
+# deb/rpm/archlinux packages for the server. Same variables as tmuxlive.yaml.
 name: tmuxlive-server
 arch: ${ARCH}
 platform: linux
@@ -11,8 +11,8 @@ vendor: TmuxLive
 homepage: https://github.com/TmuxLive/tmuxlive
 license: MIT
 description: |
-  Servidor TmuxLive: expõe o tmux desta máquina para o cliente tmuxlive
-  por uma API autenticada (token) e WebSocket de terminal.
+  TmuxLive server: exposes this machine's tmux to the tmuxlive app
+  through an authenticated (token) API and a terminal WebSocket.
 depends:
   - tmux
 contents:

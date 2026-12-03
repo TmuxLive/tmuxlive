@@ -1,8 +1,8 @@
-//! Terminal remoto ao vivo de uma sessão.
+//! A session's live remote terminal.
 //!
-//! A saída do tmux remoto é interpretada por um emulador vt100 local e
-//! desenhada pelo app. As teclas recebidas pelo app são
-//! convertidas de volta para as sequências que um terminal real enviaria.
+//! The remote tmux output is parsed by a local vt100 emulator and drawn by
+//! the app. Keys the app receives are converted back into the sequences a
+//! real terminal would send.
 
 use std::sync::{Arc, Mutex};
 
@@ -14,7 +14,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::{api::Client, attach};
 
-/// Linhas de histórico mantidas localmente (o histórico de verdade fica no tmux).
+/// History lines kept locally (the real history lives in tmux).
 const SCROLLBACK: usize = 0;
 
 pub enum Outgoing {
@@ -22,8 +22,8 @@ pub enum Outgoing {
     Resize { cols: u16, rows: u16 },
 }
 
-/// Eventos da conexão para o app. `generation` identifica a conexão, para
-/// ignorar eventos atrasados de uma conexão anterior.
+/// Connection events for the app. `generation` identifies the connection, so
+/// late events from an earlier connection can be ignored.
 pub enum LiveEvent {
     Connected { generation: u64 },
     Output,
@@ -41,8 +41,8 @@ pub struct Live {
 }
 
 impl Live {
-    /// Inicia a conexão em segundo plano. Ao descartar o `Live`, a conexão é
-    /// fechada e o servidor desanexa o cliente tmux (a sessão continua).
+    /// Starts the connection in the background. Dropping the `Live` closes the
+    /// connection and the server detaches the tmux client (the session goes on).
     pub fn open(
         client: Client,
         generation: u64,
@@ -79,7 +79,7 @@ impl Live {
                                 let json = serde_json::to_string(&ClientMsg::Resize { cols, rows }).unwrap_or_default();
                                 Message::Text(json.into())
                             }
-                            None => { let _ = tx.close().await; return; } // fechado pelo app
+                            None => { let _ = tx.close().await; return; } // closed by the app
                         };
                         if let Err(e) = tx.send(msg).await { break Some(e.to_string()); }
                     }
@@ -131,7 +131,7 @@ impl Live {
             .lock()
             .map(|p| p.screen().bracketed_paste())
             .unwrap_or(false);
-        // terminais enviam quebras de linha coladas como CR
+        // terminals send pasted line breaks as CR
         let body = text.replace("\r\n", "\r").replace('\n', "\r");
         let data = if bracketed {
             format!("\x1b[200~{body}\x1b[201~")
@@ -141,7 +141,7 @@ impl Live {
         self.send(data.into_bytes());
     }
 
-    /// Ajusta o tamanho local e remoto quando a área de desenho muda.
+    /// Adjusts the local and remote size when the drawing area changes.
     pub fn resize(&mut self, cols: u16, rows: u16) {
         let (cols, rows) = (cols.max(10), rows.max(3));
         if (cols, rows) == self.size {
@@ -155,15 +155,15 @@ impl Live {
     }
 }
 
-/// Converte uma tecla em bytes, como um xterm faria.
+/// Converts a key into bytes, as an xterm would.
 pub fn encode_key(k: KeyEvent, app_cursor: bool) -> Option<Vec<u8>> {
     let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
     let alt = k.modifiers.contains(KeyModifiers::ALT);
     let shift = k.modifiers.contains(KeyModifiers::SHIFT);
-    // parâmetro de modificadores do xterm: 1 + shift + 2*alt + 4*ctrl
+    // xterm modifier parameter: 1 + shift + 2*alt + 4*ctrl
     let m = 1 + u8::from(shift) + 2 * u8::from(alt) + 4 * u8::from(ctrl);
 
-    // teclas de cursor: CSI <letra>, SS3 <letra> (modo aplicação) ou CSI 1;m <letra>
+    // cursor keys: CSI <letter>, SS3 <letter> (application mode) or CSI 1;m <letter>
     let cursor = |c: char| -> Vec<u8> {
         if m > 1 {
             format!("\x1b[1;{m}{c}").into_bytes()
@@ -173,7 +173,7 @@ pub fn encode_key(k: KeyEvent, app_cursor: bool) -> Option<Vec<u8>> {
             format!("\x1b[{c}").into_bytes()
         }
     };
-    // teclas de edição: CSI n ~ ou CSI n;m ~
+    // editing keys: CSI n ~ or CSI n;m ~
     let tilde = |n: u8| -> Vec<u8> {
         if m > 1 {
             format!("\x1b[{n};{m}~").into_bytes()

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Monta (ou atualiza) o repositório Flatpak do app a partir dos binários Linux
-# (glibc) já compilados. Nada é compilado dentro do Flatpak: o binário usa só a
-# glibc, a OpenGL e o Wayland/X11 do runtime.
+# Builds (or updates) the app's Flatpak repository from the already compiled
+# Linux (glibc) binaries. Nothing is compiled inside the Flatpak: the binary
+# only uses the runtime's glibc, OpenGL and Wayland/X11.
 #
-# uso: build-repo.sh <repo-dir> <gpg-key-id> <x86_64-bin> <aarch64-bin>
-# requer: flatpak, a chave privada GPG no chaveiro (GNUPGHOME) e o runtime
-# org.freedesktop.Platform//$RUNTIME_VERSION instalado para as duas
-# arquiteturas (o build-init exige). Nada é executado dentro do sandbox, então
-# o runtime aarch64 só precisa ser baixado, sem emulação.
+# usage: build-repo.sh <repo-dir> <gpg-key-id> <x86_64-bin> <aarch64-bin>
+# requires: flatpak, the GPG private key in the keyring (GNUPGHOME) and the
+# org.freedesktop.Platform//$RUNTIME_VERSION runtime installed for both
+# architectures (build-init needs it). Nothing runs inside the sandbox, so the
+# aarch64 runtime only has to be downloaded, with no emulation.
 set -euo pipefail
 
 REPO=$1
@@ -25,13 +25,13 @@ for arch in x86_64 aarch64; do
   echo "==> $APP ($arch) a partir de $bin"
 
   build=$(mktemp -d)/build
-  # O runtime faz o papel de SDK: não há nada para compilar.
+  # The runtime acts as the SDK: there is nothing to compile.
   flatpak build-init --arch="$arch" "$build" "$APP" "$RUNTIME" "$RUNTIME" "$RUNTIME_VERSION"
   install -Dm755 "$bin" "$build/files/bin/tmuxlive"
   install -Dm644 "$HERE/desktop/$APP.desktop" "$build/files/share/applications/$APP.desktop"
   install -Dm644 "$HERE/desktop/tmuxlive.svg" "$build/files/share/icons/hicolor/scalable/apps/$APP.svg"
   install -Dm644 "$HERE/desktop/tmuxlive.png" "$build/files/share/icons/hicolor/256x256/apps/$APP.png"
-  # rede, janela (Wayland, ou X11 como alternativa) e aceleração gráfica
+  # network, window (Wayland, or X11 as a fallback) and GPU acceleration
   flatpak build-finish "$build" --command=tmuxlive \
     --share=network --socket=wayland --socket=fallback-x11 --share=ipc --device=dri
   flatpak build-export --arch="$arch" --gpg-sign="$KEY" "$REPO" "$build" "$BRANCH"

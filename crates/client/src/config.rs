@@ -1,21 +1,21 @@
-//! Configuração do cliente em `client.toml`, no diretório de configuração do
-//! sistema: `~/.config/tmuxlive` (Linux), `~/Library/Application Support/tmuxlive`
-//! (macOS) ou `%APPDATA%\tmuxlive` (Windows).
+//! App configuration in `client.toml`, in the system configuration
+//! directory: `~/.config/tmuxlive` (Linux), `~/Library/Application Support/tmuxlive`
+//! (macOS) or `%APPDATA%\tmuxlive` (Windows).
 //!
-//! O arquivo guarda N servidores, cada um com nome, URL, token e,
-//! opcionalmente, o service token do Cloudflare Access:
+//! The file holds N servers, each with a name, URL, token and, optionally,
+//! a Cloudflare Access service token:
 //!
 //! ```toml
 //! default = "prod"
 //!
 //! [[server]]
 //! name = "prod"
-//! url = "https://tmux.exemplo.com"
+//! url = "https://tmux.example.com"
 //! token = "..."
 //! ```
 //!
-//! O formato antigo (`url`/`token` no topo, um só servidor) é lido e
-//! convertido na primeira gravação.
+//! The old format (`url`/`token` at the top, a single server) is read and
+//! converted on the first save.
 
 use std::path::PathBuf;
 
@@ -32,7 +32,7 @@ pub struct Server {
     pub name: String,
     pub url: String,
     pub token: String,
-    /// Service token do Cloudflare Access (servidor atrás de um Cloudflare Tunnel com Access).
+    /// Cloudflare Access service token (server behind a Cloudflare Tunnel with Access).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cf_access_client_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -57,22 +57,22 @@ impl Server {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Config {
-    /// Nome do servidor usado quando nenhum é escolhido com `--server`.
+    /// Server used for new sessions when no tab is open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<String>,
-    /// `false` desliga a verificação automática de atualizações.
+    /// `false` turns off automatic update checks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_update: Option<bool>,
-    /// Tamanho da fonte do terminal no app.
+    /// Terminal font size in the app.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_size: Option<f32>,
-    /// Idioma da interface (`pt-BR` ou `en`); ausente = o do sistema.
+    /// Interface language (`pt-BR` or `en`); missing = the system's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     #[serde(default, rename = "server", skip_serializing_if = "Vec::is_empty")]
     pub servers: Vec<Server>,
 
-    // Formato antigo (um servidor só): lido para migrar, nunca gravado.
+    // Old format (a single server): read to migrate, never written.
     #[serde(default, skip_serializing)]
     url: Option<String>,
     #[serde(default, skip_serializing)]
@@ -84,7 +84,7 @@ pub struct Config {
 }
 
 impl Config {
-    /// Converte o formato antigo (url/token no topo) num servidor da lista.
+    /// Converts the old format (url/token at the top) into a server in the list.
     fn migrate(&mut self) {
         if let (Some(url), Some(token)) = (self.url.take(), self.token.take())
             && !self.servers.iter().any(|s| s.url == url)
@@ -101,7 +101,7 @@ impl Config {
         }
     }
 
-    /// `base`, ou `base-2`, `base-3`... se já houver um servidor com esse nome.
+    /// `base`, or `base-2`, `base-3`... if a server with that name already exists.
     pub fn unique_name(&self, base: &str) -> String {
         let taken = |n: &str| self.servers.iter().any(|s| s.name == n);
         if !taken(base) {
@@ -114,7 +114,7 @@ impl Config {
         self.servers.iter().find(|s| s.name == name)
     }
 
-    /// Inclui ou substitui (pelo nome) um servidor. O primeiro vira o padrão.
+    /// Adds or replaces (by name) a server. The first one becomes the default.
     pub fn upsert(&mut self, server: Server) {
         if self.servers.is_empty() {
             self.default = Some(server.name.clone());
@@ -167,7 +167,7 @@ impl Config {
     }
 }
 
-/// Nome sugerido para um servidor: o host da URL (com a porta, se houver).
+/// Suggested name for a server: the URL's host (with the port, if any).
 pub fn name_from_url(url: &str) -> String {
     url::Url::parse(url)
         .ok()
@@ -219,7 +219,7 @@ pub fn load() -> Result<Config> {
 pub fn save(cfg: &Config) -> Result<PathBuf> {
     let p = path()?;
     std::fs::create_dir_all(p.parent().unwrap())?;
-    // cópia da versão anterior: um erro de gravação nunca leva os servidores salvos
+    // copy of the previous version: a write error never takes the saved servers with it
     if let Ok(old) = std::fs::read(&p) {
         let _ = write_private(&p.with_extension("toml.bak"), &old);
     }
@@ -228,7 +228,7 @@ pub fn save(cfg: &Config) -> Result<PathBuf> {
     Ok(p)
 }
 
-/// Grava um arquivo legível só pelo usuário (os tokens ficam nele).
+/// Writes a file only the user can read (the tokens live in it).
 #[cfg(unix)]
 fn write_private(p: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
     use std::{io::Write, os::unix::fs::OpenOptionsExt, os::unix::fs::PermissionsExt};
@@ -239,11 +239,11 @@ fn write_private(p: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
         .mode(0o600)
         .open(p)?;
     f.write_all(data)?;
-    // garante 600 mesmo se o arquivo já existia com outra permissão
+    // ensures 600 even if the file already existed with other permissions
     std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600))
 }
 
-/// No Windows, `%APPDATA%` já é privado do usuário.
+/// On Windows, `%APPDATA%` is already private to the user.
 #[cfg(not(unix))]
 fn write_private(p: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
     std::fs::write(p, data)
@@ -265,16 +265,16 @@ mod tests {
     #[test]
     fn migrates_legacy_format() {
         let cfg = parse(
-            "url = \"https://tmux.exemplo.com\"\ntoken = \"abc\"\ncf_access_client_id = \"i\"\ncf_access_client_secret = \"s\"\n",
+            "url = \"https://tmux.example.com\"\ntoken = \"abc\"\ncf_access_client_id = \"i\"\ncf_access_client_secret = \"s\"\n",
         )
         .unwrap();
         assert_eq!(cfg.servers.len(), 1);
         let s = &cfg.servers[0];
-        assert_eq!(s.name, "tmux.exemplo.com");
+        assert_eq!(s.name, "tmux.example.com");
         assert_eq!(s.token, "abc");
         assert!(s.access().is_some());
-        assert_eq!(cfg.default.as_deref(), Some("tmux.exemplo.com"));
-        // ao gravar, só o formato novo
+        assert_eq!(cfg.default.as_deref(), Some("tmux.example.com"));
+        // on save, only the new format
         let out = toml::to_string_pretty(&cfg).unwrap();
         assert!(out.contains("[[server]]") && !out.starts_with("url"));
         let again = parse(&out).unwrap();
@@ -286,7 +286,7 @@ mod tests {
     fn manages_servers() {
         let mut cfg = Config::default();
         cfg.upsert(srv("a", "https://a"));
-        assert_eq!(cfg.default.as_deref(), Some("a")); // o primeiro vira padrão
+        assert_eq!(cfg.default.as_deref(), Some("a")); // the first one becomes the default
         cfg.upsert(srv("b", "https://b"));
         assert_eq!(cfg.find("b").unwrap().url, "https://b");
         assert!(cfg.set_default("c").is_err());
@@ -308,12 +308,12 @@ mod tests {
 
     #[test]
     fn names() {
-        assert_eq!(name_from_url("https://tmux.exemplo.com/x"), "tmux.exemplo.com");
+        assert_eq!(name_from_url("https://tmux.example.com/x"), "tmux.example.com");
         assert_eq!(name_from_url("http://127.0.0.1:7681"), "127.0.0.1:7681");
         let mut cfg = Config::default();
         cfg.upsert(srv("vps", "https://a"));
         assert_eq!(cfg.unique_name("vps"), "vps-2");
-        assert_eq!(cfg.unique_name("outra"), "outra");
+        assert_eq!(cfg.unique_name("other"), "other");
         assert!(validate_name("  ").is_err());
         assert_eq!(validate_name(" prod ").unwrap(), "prod");
     }

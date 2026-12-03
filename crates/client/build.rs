@@ -1,5 +1,5 @@
-//! Recompila quando um catálogo de tradução muda: a macro do Fluent embute os
-//! `.ftl` no binário, mas não avisa o Cargo sobre eles.
+//! Rebuilds when a translation catalog changes: the Fluent macro embeds the
+//! `.ftl` files in the binary but does not tell Cargo about them.
 
 fn main() {
     println!("cargo:rerun-if-changed=locales");

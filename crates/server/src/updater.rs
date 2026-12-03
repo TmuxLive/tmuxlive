@@ -1,14 +1,14 @@
-//! Auto-update do servidor e reinício sem derrubar as sessões tmux.
+//! Server auto-update and restart without killing the tmux sessions.
 //!
-//! - Instalação independente (tar.gz): a cada `interval`, baixa e verifica a
-//!   release nova (ver `tmuxlive-update`) e substitui o próprio binário.
-//! - Instalação por pacote (deb/rpm/AUR): só registra no log o comando de
-//!   atualização; quem atualiza é o gerenciador de pacotes.
+//! - Standalone install (tar.gz): every `interval`, downloads and verifies the
+//!   new release (see `tmuxlive-update`) and replaces its own binary.
+//! - Package install (deb/rpm/AUR): only logs the update command; the package
+//!   manager does the update.
 //!
-//! Em ambos os casos, quando o binário em disco muda, o servidor se reinicia
-//! com `exec` (mesmo PID, compatível com systemd) assim que não houver
-//! terminais abertos. As sessões tmux vivem no servidor tmux, que é outro
-//! processo, e não são afetadas.
+//! Either way, when the binary on disk changes, the server restarts itself
+//! with `exec` (same PID, systemd-friendly) as soon as no terminals are open.
+//! tmux sessions live in the tmux server, a separate process, and are not
+//! affected.
 
 use std::{
     os::unix::{fs::MetadataExt, process::CommandExt},
@@ -24,7 +24,7 @@ use tmuxlive_update::{Outcome, Program, Updater};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Conta os terminais (WebSockets de attach) abertos.
+/// Counts the open terminals (attach WebSockets).
 #[derive(Clone, Default)]
 pub struct Activity(Arc<AtomicUsize>);
 
@@ -47,7 +47,7 @@ impl Drop for ActiveGuard {
     }
 }
 
-/// Identidade do arquivo do executável (muda quando ele é substituído).
+/// Identity of the executable file (changes when it is replaced).
 fn fingerprint(path: &Path) -> Option<(u64, u64, i64)> {
     let m = std::fs::metadata(path).ok()?;
     Some((m.dev(), m.ino(), m.mtime()))
@@ -69,29 +69,29 @@ impl Restarter {
         })
     }
 
-    /// Reinicia (via `exec`) quando não houver terminais abertos.
+    /// Restarts (via `exec`) once no terminals are open.
     async fn restart_when_idle(&self, reason: &str) {
         if self.pending.swap(true, Ordering::SeqCst) {
-            return; // já agendado
+            return; // already scheduled
         }
-        tracing::info!("{reason}; o servidor será reiniciado quando não houver terminais abertos");
+        tracing::info!("{reason}; the server will restart once no terminals are open");
         loop {
             let n = self.activity.count();
             if n == 0 {
                 break;
             }
-            tracing::info!("aguardando {n} terminal(is) aberto(s) fechar(em) para reiniciar");
+            tracing::info!("waiting for {n} open terminal(s) to close before restarting");
             tokio::time::sleep(Duration::from_secs(30)).await;
         }
-        tracing::info!("reiniciando com o novo binário: {}", self.exe.display());
+        tracing::info!("restarting with the new binary: {}", self.exe.display());
         let args: Vec<_> = std::env::args_os().skip(1).collect();
         let err = std::process::Command::new(&self.exe).args(args).exec();
-        tracing::error!("falha ao reiniciar ({err}); encerrando para o systemd reiniciar");
+        tracing::error!("failed to restart ({err}); exiting so systemd restarts it");
         std::process::exit(1);
     }
 
-    /// Observa o binário em disco e reinicia quando ele for substituído
-    /// (por exemplo, por `apt upgrade` ou pelo auto-update).
+    /// Watches the binary on disk and restarts when it is replaced
+    /// (for example by `apt upgrade` or by auto-update).
     pub fn watch_binary(self) {
         tokio::spawn(async move {
             let start = fingerprint(&self.exe);
@@ -99,33 +99,32 @@ impl Restarter {
                 tokio::time::sleep(Duration::from_secs(60)).await;
                 let now = fingerprint(&self.exe);
                 if now.is_some() && now != start {
-                    self.restart_when_idle("o binário do servidor foi atualizado em disco")
-                        .await;
+                    self.restart_when_idle("the server binary was updated on disk").await;
                 }
             }
         });
     }
 
-    /// Verifica atualizações periodicamente.
+    /// Checks for updates periodically.
     pub fn auto_update(self, interval: Duration) {
         tokio::spawn(async move {
             let updater = match Updater::new(Program::Server, VERSION) {
                 Ok(u) => u,
-                Err(e) => return tracing::warn!("auto-update indisponível: {e:#}"),
+                Err(e) => return tracing::warn!("auto-update unavailable: {e:#}"),
             };
             tokio::time::sleep(Duration::from_secs(60)).await;
             loop {
                 match updater.run().await {
                     Ok(Outcome::Updated { from, to }) => {
-                        self.restart_when_idle(&format!("servidor atualizado de {from} para {to}"))
+                        self.restart_when_idle(&format!("server updated from {from} to {to}"))
                             .await;
                     }
                     Ok(Outcome::Available { version, method, hint }) => tracing::warn!(
-                        "nova versão {version} disponível (instalado como {}); atualize com: {hint}",
+                        "new version {version} available (installed as {}); update with: {hint}",
                         method.label()
                     ),
-                    Ok(Outcome::UpToDate(v)) => tracing::debug!("servidor atualizado ({v})"),
-                    Err(e) => tracing::warn!("verificação de atualização falhou: {e:#}"),
+                    Ok(Outcome::UpToDate(v)) => tracing::debug!("server up to date ({v})"),
+                    Err(e) => tracing::warn!("update check failed: {e:#}"),
                 }
                 tokio::time::sleep(interval).await;
             }
@@ -137,15 +136,15 @@ impl Restarter {
 pub async fn update_now() -> anyhow::Result<()> {
     let updater = Updater::new(Program::Server, VERSION)?;
     match updater.run().await? {
-        Outcome::UpToDate(v) => println!("tmuxlive-server {v} já é a versão mais recente"),
+        Outcome::UpToDate(v) => println!("tmuxlive-server {v} is the latest version"),
         Outcome::Updated { from, to } => println!(
-            "tmuxlive-server atualizado de {from} para {to}.\n\
-             Um servidor em execução detecta a troca e se reinicia sozinho em até 1 minuto\n\
-             (assim que não houver terminais abertos)."
+            "tmuxlive-server updated from {from} to {to}.\n\
+             A running server notices the change and restarts itself within 1 minute\n\
+             (once no terminals are open)."
         ),
         Outcome::Available { version, method, hint } => {
             println!(
-                "nova versão {version} disponível. Este servidor foi instalado como {}; atualize com:\n  {hint}",
+                "new version {version} available. This server was installed as {}; update with:\n  {hint}",
                 method.label()
             )
         }

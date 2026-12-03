@@ -1,20 +1,20 @@
-//! Erros explicados: causa provável e o que fazer, no idioma da interface,
-//! com o detalhe técnico separado (para um "Detalhes" ou uma dica).
+//! Explained errors: likely cause and what to do, in the interface language,
+//! with the technical detail kept apart (for a "Details" view or a tooltip).
 
 use std::fmt;
 
 use crate::t;
 
-/// Problemas que a API reconhece e que pedem uma ação específica do usuário.
+/// Problems the API recognizes that call for a specific user action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Problem {
-    /// 401: token do TmuxLive recusado.
+    /// 401: TmuxLive token refused.
     Token,
-    /// O Cloudflare Access recusou o service token informado.
+    /// Cloudflare Access refused the given service token.
     AccessToken,
-    /// O Cloudflare Access pediu login e não há service token.
+    /// Cloudflare Access asked for a login and there is no service token.
     AccessLogin,
-    /// 404 numa rota nova: servidor mais antigo que o app.
+    /// 404 on a new route: the server is older than the app.
     OldServer,
 }
 
@@ -42,7 +42,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// Falha de rede (o servidor pode só estar fora do ar agora).
+    /// Network failure (the server may just be down right now).
     pub fn is_network(self) -> bool {
         matches!(self, Kind::Refused | Kind::Timeout | Kind::Dns)
     }
@@ -51,9 +51,9 @@ impl Kind {
 #[derive(Debug, Clone)]
 pub struct Explained {
     pub kind: Kind,
-    /// Frase curta com a causa provável e a ação.
+    /// Short sentence with the likely cause and the action.
     pub summary: String,
-    /// A cadeia técnica completa.
+    /// The full technical chain.
     pub detail: String,
 }
 
@@ -129,9 +129,9 @@ mod tests {
         assert!(explain(&e).kind.is_network());
         let e = anyhow::anyhow!("invalid peer certificate: UnknownIssuer");
         assert_eq!(explain(&e).kind, Kind::Tls);
-        let e = anyhow::anyhow!("sessão $9 não encontrada");
+        let e = anyhow::anyhow!("session $9 not found");
         let x = explain(&e);
         assert_eq!(x.kind, Kind::Other);
-        assert_eq!(x.summary, "sessão $9 não encontrada");
+        assert_eq!(x.summary, "session $9 not found");
     }
 }

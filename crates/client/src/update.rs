@@ -1,5 +1,5 @@
-//! Atualização do app: verificação automática (no máximo uma vez por dia,
-//! ao abrir) e sob demanda pelo botão do app.
+//! App updates: automatic check (at most once a day, on launch) and on
+//! demand from the app's button.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -11,8 +11,8 @@ use crate::{config, t};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 3600);
 
-/// Auto-update ligado? Desliga com `auto_update = false` no client.toml ou
-/// com a variável `TMUXLIVE_NO_AUTO_UPDATE`.
+/// Is auto-update on? Turn it off with `auto_update = false` in client.toml
+/// or with the `TMUXLIVE_NO_AUTO_UPDATE` variable.
 pub fn auto_enabled() -> bool {
     !env_flag(std::env::var("TMUXLIVE_NO_AUTO_UPDATE").ok().as_deref())
         && config::load().ok().and_then(|c| c.auto_update) != Some(false)
@@ -22,7 +22,7 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// Registra a verificação e diz se já passou um dia desde a anterior.
+/// Records the check and says whether a day has passed since the last one.
 fn due() -> bool {
     let Some(dir) = dirs::cache_dir().map(|d| d.join("tmuxlive")) else {
         return true;
@@ -40,8 +40,8 @@ fn due() -> bool {
     true
 }
 
-/// Verificação em segundo plano ao abrir o app. Devolve um aviso para exibir,
-/// se houver. Erros (sem internet, GitHub fora do ar...) são ignorados.
+/// Background check on app launch. Returns a notice to show, if any.
+/// Errors (no internet, GitHub down...) are ignored.
 pub async fn background() -> Option<String> {
     if !auto_enabled() || !due() {
         return None;
@@ -53,7 +53,7 @@ pub async fn background() -> Option<String> {
     }
 }
 
-/// Verificação pedida pelo usuário: sempre consulta e sempre diz o resultado.
+/// Check requested by the user: always queries and always reports the result.
 pub async fn check_now() -> Result<String> {
     let outcome = Updater::new(Program::Client, VERSION)?.run().await?;
     Ok(describe(outcome))
@@ -64,7 +64,7 @@ fn describe(outcome: Outcome) -> String {
         Outcome::UpToDate(v) => t!("update-up-to-date", version = v.to_string()),
         Outcome::Updated { to, .. } => t!("update-installed", version = to.to_string()),
         Outcome::Available { version, method, hint } => {
-            // os comandos do gerenciador não se traduzem; o resto sim
+            // package manager commands are not translated; the rest is
             let hint = match method {
                 InstallMethod::Standalone => t!("update-hint-reopen"),
                 _ => hint,
@@ -90,9 +90,9 @@ fn method_label(method: InstallMethod) -> String {
     }
 }
 
-/// Valor de variável booleana como o servidor aceita: `1`/`true`/`yes`/`on`
-/// ligam; ausente, vazio, `0`/`false`/`no`/`off` desligam. Outros valores
-/// contam como ligado (quem definiu a variável quis desligar o update).
+/// Boolean variable value, as the server accepts it: `1`/`true`/`yes`/`on`
+/// turn it on; missing, empty, `0`/`false`/`no`/`off` turn it off. Other
+/// values count as on (whoever set the variable wanted updates off).
 fn env_flag(v: Option<&str>) -> bool {
     match v.map(|s| s.trim().to_ascii_lowercase()) {
         None => false,

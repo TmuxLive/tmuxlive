@@ -1,16 +1,16 @@
-//! Auto-update assinado do TmuxLive.
+//! Signed auto-update for TmuxLive.
 //!
-//! Fluxo de uma atualização:
-//! 1. consulta a última release em `github.com/TmuxLive/tmuxlive`;
-//! 2. só prossegue se a versão for **maior** que a atual (sem downgrade);
-//! 3. baixa `SHA256SUMS` e `SHA256SUMS.sig` e verifica a assinatura Ed25519
-//!    com a chave pública embutida no binário (`keys/release-signing.pub`);
-//! 4. baixa o pacote da plataforma e confere o SHA-256 contra o manifesto;
-//! 5. extrai o binário e substitui o executável em uso.
+//! An update goes like this:
+//! 1. query the latest release at `github.com/TmuxLive/tmuxlive`;
+//! 2. only go on if its version is **greater** than the current one (no downgrade);
+//! 3. download `SHA256SUMS` and `SHA256SUMS.sig` and verify the Ed25519
+//!    signature with the public key embedded in the binary (`keys/release-signing.pub`);
+//! 4. download the platform package and check its SHA-256 against the manifest;
+//! 5. extract the binary and replace the running executable.
 //!
-//! Quando o programa foi instalado por um gerenciador de pacotes (apt, dnf,
-//! pacman, Flatpak, Homebrew), ele **não** se substitui: o gerenciador é dono
-//! do arquivo. Nesse caso só informa a versão nova e o comando de atualização.
+//! When the program was installed by a package manager (apt, dnf, pacman,
+//! Flatpak, Homebrew), it does **not** replace itself: the manager owns the
+//! file. In that case it only reports the new version and the update command.
 
 use std::{
     collections::HashMap,
@@ -26,11 +26,11 @@ use semver::Version;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-/// Repositório de onde vêm as releases.
+/// Repository the releases come from.
 pub const REPO: &str = "TmuxLive/tmuxlive";
-/// ID do app no Flatpak.
+/// The app's Flatpak ID.
 pub const FLATPAK_ID: &str = "io.github.TmuxLive.tmuxlive";
-/// Alvo (target triple) para o qual este binário foi compilado.
+/// Target triple this binary was compiled for.
 pub const TARGET: &str = env!("TMUXLIVE_TARGET");
 
 const PUBLIC_KEY: &str = include_str!("../../../keys/release-signing.pub");
@@ -56,7 +56,7 @@ impl Program {
     }
 }
 
-/// Como o programa foi instalado (decide se ele pode se substituir sozinho).
+/// How the program was installed (decides whether it may replace itself).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InstallMethod {
     Deb,
@@ -64,7 +64,7 @@ pub enum InstallMethod {
     Arch,
     Flatpak,
     Homebrew,
-    /// Pacote .tar.gz, instalador MSI (por usuário) ou compilado à mão.
+    /// .tar.gz package, MSI installer (per user) or built by hand.
     Standalone,
 }
 
@@ -83,16 +83,16 @@ impl InstallMethod {
 
     pub fn label(self) -> &'static str {
         match self {
-            InstallMethod::Deb => "pacote .deb (apt)",
-            InstallMethod::Rpm => "pacote .rpm (dnf/zypper)",
-            InstallMethod::Arch => "pacote do Arch (pacman/AUR)",
+            InstallMethod::Deb => ".deb package (apt)",
+            InstallMethod::Rpm => ".rpm package (dnf/zypper)",
+            InstallMethod::Arch => "Arch package (pacman/AUR)",
             InstallMethod::Flatpak => "Flatpak",
             InstallMethod::Homebrew => "Homebrew",
-            InstallMethod::Standalone => "binário independente",
+            InstallMethod::Standalone => "standalone binary",
         }
     }
 
-    /// Comando que o usuário deve rodar para atualizar.
+    /// Command the user should run to update.
     pub fn hint(self, program: Program) -> String {
         let pkg = program.binary();
         match self {
@@ -135,9 +135,9 @@ fn detect_from(exe: &Path, in_flatpak: bool, program: Program, exists: &dyn Fn(&
     InstallMethod::Standalone
 }
 
-/// Alvo usado nos nomes dos pacotes publicados para `program`. No Linux, o
-/// servidor é musl estático e o app gráfico usa glibc (precisa carregar as
-/// bibliotecas de Wayland/X11/OpenGL do sistema).
+/// Target used in the names of the packages published for `program`. On
+/// Linux, the server is static musl and the desktop app uses glibc (it has to
+/// load the system's Wayland/X11/OpenGL libraries).
 pub fn release_target(program: Program) -> String {
     release_target_for(TARGET, program)
 }
@@ -149,36 +149,34 @@ fn release_target_for(target: &str, program: Program) -> String {
     }
 }
 
-/// Nome do pacote de uma versão para este alvo.
+/// Package name of a version for this target.
 pub fn archive_name(tag: &str, program: Program) -> String {
     format!("tmuxlive-{tag}-{}.tar.gz", release_target(program))
 }
 
-// ---------------- Verificação ----------------
+// ---------------- Verification ----------------
 
 fn public_key() -> Result<VerifyingKey> {
     let raw = base64::engine::general_purpose::STANDARD
         .decode(PUBLIC_KEY.trim())
-        .map_err(|_| anyhow!("este build não tem chave de assinatura configurada; auto-update desativado"))?;
-    let bytes: [u8; 32] = raw
-        .try_into()
-        .map_err(|_| anyhow!("chave pública de atualização inválida"))?;
-    VerifyingKey::from_bytes(&bytes).map_err(|_| anyhow!("chave pública de atualização inválida"))
+        .map_err(|_| anyhow!("this build has no signing key configured; auto-update disabled"))?;
+    let bytes: [u8; 32] = raw.try_into().map_err(|_| anyhow!("invalid update public key"))?;
+    VerifyingKey::from_bytes(&bytes).map_err(|_| anyhow!("invalid update public key"))
 }
 
-/// Verifica a assinatura (base64 de 64 bytes Ed25519) do manifesto.
+/// Verifies the manifest's signature (base64 of 64 Ed25519 bytes).
 fn verify_manifest(key: &VerifyingKey, manifest: &[u8], sig_b64: &str) -> Result<()> {
     let raw = base64::engine::general_purpose::STANDARD
         .decode(sig_b64.trim())
-        .context("assinatura do manifesto mal formada")?;
+        .context("malformed manifest signature")?;
     let bytes: [u8; 64] = raw
         .try_into()
-        .map_err(|_| anyhow!("assinatura do manifesto com tamanho inválido"))?;
+        .map_err(|_| anyhow!("manifest signature has an invalid length"))?;
     key.verify(manifest, &Signature::from_bytes(&bytes))
-        .map_err(|_| anyhow!("ASSINATURA INVÁLIDA no manifesto da release — atualização recusada"))
+        .map_err(|_| anyhow!("INVALID SIGNATURE on the release manifest; update refused"))
 }
 
-/// Lê um manifesto no formato do `sha256sum` (`<hash>  <arquivo>`).
+/// Reads a manifest in `sha256sum` format (`<hash>  <file>`).
 fn parse_manifest(text: &str) -> HashMap<String, String> {
     text.lines()
         .filter_map(|l| {
@@ -194,7 +192,7 @@ fn sha256_hex(data: &[u8]) -> String {
     Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Extrai `bin` de um .tar.gz (procura pelo nome do arquivo em qualquer pasta).
+/// Extracts `bin` from a .tar.gz (looks for the file name in any directory).
 fn extract_binary(targz: &[u8], bin: &str) -> Result<Vec<u8>> {
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(targz));
     for entry in archive.entries()? {
@@ -202,11 +200,11 @@ fn extract_binary(targz: &[u8], bin: &str) -> Result<Vec<u8>> {
         if entry.header().entry_type().is_file() && entry.path()?.file_name().is_some_and(|n| n == bin) {
             let mut out = Vec::new();
             entry.read_to_end(&mut out)?;
-            ensure!(!out.is_empty(), "binário vazio no pacote");
+            ensure!(!out.is_empty(), "empty binary in the package");
             return Ok(out);
         }
     }
-    bail!("o pacote não contém {bin}")
+    bail!("the package does not contain {bin}")
 }
 
 // ---------------- Releases ----------------
@@ -240,19 +238,19 @@ impl Release {
         self.assets
             .iter()
             .find(|a| a.name == name)
-            .ok_or_else(|| anyhow!("a release {} não tem o arquivo {name}", self.tag))
+            .ok_or_else(|| anyhow!("release {} has no file {name}", self.tag))
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     UpToDate(Version),
-    /// O executável em disco foi substituído; vale na próxima execução.
+    /// The executable on disk was replaced; takes effect on the next run.
     Updated {
         from: Version,
         to: Version,
     },
-    /// Há versão nova, mas a instalação é gerenciada por outro programa.
+    /// A new version exists, but the install is managed by another program.
     Available {
         version: Version,
         method: InstallMethod,
@@ -284,7 +282,7 @@ impl Updater {
         &self.current
     }
 
-    /// Última release publicada (ignora rascunhos e pré-lançamentos).
+    /// Latest published release (ignores drafts and pre-releases).
     pub async fn latest(&self) -> Result<Release> {
         let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
         let res = self
@@ -293,18 +291,18 @@ impl Updater {
             .header("Accept", "application/vnd.github+json")
             .send()
             .await
-            .context("sem conexão com o GitHub")?;
+            .context("no connection to GitHub")?;
         if res.status() == reqwest::StatusCode::NOT_FOUND {
-            bail!("nenhuma versão publicada ainda em github.com/{REPO}/releases");
+            bail!("no version published yet at github.com/{REPO}/releases");
         }
         let rel: GhRelease = res
             .error_for_status()
-            .context("o GitHub recusou a consulta de versões")?
+            .context("GitHub refused the version query")?
             .json()
             .await?;
-        ensure!(!rel.draft && !rel.prerelease, "a última release não é estável");
+        ensure!(!rel.draft && !rel.prerelease, "the latest release is not stable");
         let version = Version::parse(rel.tag_name.trim_start_matches('v'))
-            .with_context(|| format!("tag de versão inválida: {}", rel.tag_name))?;
+            .with_context(|| format!("invalid version tag: {}", rel.tag_name))?;
         Ok(Release {
             version,
             tag: rel.tag_name,
@@ -332,9 +330,9 @@ impl Updater {
         Ok(bytes.to_vec())
     }
 
-    /// Baixa, verifica e instala a release no lugar do executável atual.
+    /// Downloads, verifies and installs the release in place of the current executable.
     pub async fn apply(&self, rel: &Release) -> Result<()> {
-        ensure!(rel.version > self.current, "a versão {} não é mais nova", rel.version);
+        ensure!(rel.version > self.current, "version {} is not newer", rel.version);
         let key = public_key()?;
 
         let manifest = self.download(rel.asset(MANIFEST)?).await?;
@@ -345,18 +343,18 @@ impl Updater {
         let name = archive_name(&rel.tag, self.program);
         let expected = sums
             .get(&name)
-            .ok_or_else(|| anyhow!("o manifesto assinado não lista {name}"))?;
+            .ok_or_else(|| anyhow!("the signed manifest does not list {name}"))?;
         let archive = self.download(rel.asset(&name)?).await?;
         ensure!(
             &sha256_hex(&archive) == expected,
-            "SHA-256 de {name} não confere com o manifesto assinado — atualização recusada"
+            "SHA-256 of {name} does not match the signed manifest; update refused"
         );
 
         let binary = extract_binary(&archive, &self.program.exe_name())?;
         install(&binary)
     }
 
-    /// Verifica e, se a instalação permitir, aplica a atualização.
+    /// Checks and, if the install allows it, applies the update.
     pub async fn run(&self) -> Result<Outcome> {
         let rel = self.latest().await?;
         if rel.version <= self.current {
@@ -378,22 +376,22 @@ impl Updater {
     }
 }
 
-/// Grava o novo binário ao lado do atual e o troca de forma atômica
-/// (no Windows, `self_replace` cuida de trocar um .exe em execução).
+/// Writes the new binary next to the current one and swaps it atomically
+/// (on Windows, `self_replace` handles swapping a running .exe).
 fn install(binary: &[u8]) -> Result<()> {
     let exe = std::env::current_exe()?.canonicalize()?;
-    let dir = exe.parent().context("executável sem diretório")?;
+    let dir = exe.parent().context("executable has no directory")?;
     let mut tmp = tempfile::Builder::new()
         .prefix(".tmuxlive-update-")
         .tempfile_in(dir)
-        .with_context(|| format!("sem permissão de escrita em {}", dir.display()))?;
+        .with_context(|| format!("no write permission in {}", dir.display()))?;
     std::io::Write::write_all(&mut tmp, binary)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(tmp.path(), std::fs::Permissions::from_mode(0o755))?;
     }
-    self_replace::self_replace(tmp.path()).context("não foi possível substituir o executável")?;
+    self_replace::self_replace(tmp.path()).context("could not replace the executable")?;
     Ok(())
 }
 
@@ -401,7 +399,7 @@ fn install(binary: &[u8]) -> Result<()> {
 mod tests {
     use super::*;
 
-    // Chave e assinatura geradas com OpenSSL só para os testes
+    // Key and signature generated with OpenSSL just for the tests
     // (openssl genpkey -algorithm ed25519; openssl pkeyutl -sign -rawin).
     const TEST_PUB: &str = "QSDvXI1zVnEvabeRpGbmSuTSbtP9wJYx/RfL2Z9VIaA=";
     const TEST_MANIFEST: &str = "abc123  tmuxlive-v1.0.0-x86_64-unknown-linux-musl.tar.gz\n";

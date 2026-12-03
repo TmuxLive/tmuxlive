@@ -1,12 +1,12 @@
-# Serviço de USUÁRIO para a instalação independente (binário em ~/.local/bin,
-# que se atualiza sozinho). O install.sh instala este arquivo; à mão:
+# USER service for the standalone install (binary in ~/.local/bin, which
+# updates itself). install.sh installs this file; by hand:
 #   mkdir -p ~/.config/systemd/user
 #   cp deploy/tmuxlive-server.service ~/.config/systemd/user/
 #   systemctl --user daemon-reload && systemctl --user enable --now tmuxlive-server
-#   sudo loginctl enable-linger $USER   # mantém rodando sem você estar logado
-#   cat ~/.config/tmuxlive/token        # token gerado na primeira execução
+#   sudo loginctl enable-linger $USER   # keeps running while you are logged out
+#   cat ~/.config/tmuxlive/token        # token generated on the first run
 [Unit]
-Description=TmuxLive server - expõe o tmux para o cliente tmuxlive
+Description=TmuxLive server - exposes tmux to the tmuxlive app
 After=network.target
 
 [Service]
@@ -14,7 +14,7 @@ ExecStart=%h/.local/bin/tmuxlive-server --token-file %h/.config/tmuxlive/token
 Environment=TMUXLIVE_BIND=127.0.0.1:7681
 Restart=on-failure
 RestartSec=3
-# tmux iniciado pela interface deve sobreviver a reinícios do TmuxLive
+# tmux started through the API must survive TmuxLive restarts
 KillMode=process
 
 [Install]

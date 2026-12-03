@@ -1,4 +1,4 @@
-//! Conexão WebSocket com o terminal remoto de uma sessão.
+//! WebSocket connection to a session's remote terminal.
 
 use anyhow::{Context, Result};
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::header};
@@ -7,7 +7,7 @@ use crate::{api::Client, t};
 
 pub type WsStream = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-/// Abre o WebSocket do terminal remoto da sessão `sid` com o tamanho dado.
+/// Opens the WebSocket of session `sid`'s remote terminal at the given size.
 pub async fn connect(client: &Client, sid: u32, cols: u16, rows: u16) -> Result<WsStream> {
     let mut req = client.attach_url(sid, cols, rows)?.as_str().into_client_request()?;
     req.headers_mut()

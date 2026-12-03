@@ -1,13 +1,13 @@
 #!/bin/sh
 cat <<'MSG'
 
-tmuxlive-server instalado. Para ativar, como o SEU usuário (não root):
+tmuxlive-server installed. To enable it, as YOUR user (not root):
 
   systemctl --user daemon-reload
   systemctl --user enable --now tmuxlive-server
-  sudo loginctl enable-linger "$USER"     # opcional: roda sem você logado
-  cat ~/.config/tmuxlive/token            # token para adicionar o servidor no app
+  sudo loginctl enable-linger "$USER"     # optional: keeps running while you are logged out
+  cat ~/.config/tmuxlive/token            # token for adding the server in the app
 
-Atualizações chegam pelo gerenciador de pacotes; o servidor se reinicia
-sozinho após o upgrade (sem derrubar as sessões tmux).
+Updates arrive through the package manager; the server restarts itself
+after an upgrade (without killing the tmux sessions).
 MSG

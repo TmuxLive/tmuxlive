@@ -1,10 +1,10 @@
-//! Identidade visual do TmuxLive: a conexão é o produto.
+//! TmuxLive's visual identity: the connection is the product.
 //!
-//! Cada servidor e cada terminal mostra o estado do link como um traço
-//! desenhado: contínuo (seguro, HTTPS), aberto no meio (exposto, sem HTTPS),
-//! tracejado em movimento (conectando ou reconectando) e cortado (caído). A
-//! forma muda junto com a cor, então o estado não depende só da cor. O mesmo
-//! traço, na largura toda, é a borda superior do terminal.
+//! Every server and every terminal shows its link state as a drawn line:
+//! solid (secure, HTTPS), open in the middle (exposed, no HTTPS), a moving
+//! dash (connecting or reconnecting) and cut (down). The shape changes along
+//! with the color, so the state never depends on color alone. The same line,
+//! at full width, is the terminal's top edge.
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Response, Sense, Shadow, Stroke, TextStyle,
@@ -15,47 +15,47 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-/// Trilho lateral, barras e diálogos.
+/// Sidebar rail, bars and dialogs.
 pub const RAIL: Color32 = rgb(0x14, 0x18, 0x1f);
-/// Campo do terminal (também a cor 0 da paleta ANSI do terminal).
+/// Terminal field (also color 0 of the terminal's ANSI palette).
 pub const FIELD: Color32 = rgb(0x0e, 0x10, 0x14);
-/// Superfícies elevadas: menus, diálogos, campos.
+/// Raised surfaces: menus, dialogs, fields.
 pub const SURFACE: Color32 = rgb(0x1b, 0x20, 0x29);
 pub const HOVER: Color32 = rgb(0x24, 0x2b, 0x36);
 pub const SELECTED: Color32 = rgb(0x2a, 0x36, 0x47);
 pub const BORDER: Color32 = rgb(0x36, 0x3f, 0x4c);
-/// Contorno de controles e da aba ativa: 3:1 sobre o trilho e o campo.
+/// Control outline: 3:1 on the rail and the field.
 pub const EDGE: Color32 = rgb(0x64, 0x6e, 0x7d);
 pub const FOCUS: Color32 = rgb(0x55, 0x66, 0x7c);
-/// Véu atrás de diálogos e da ajuda.
+/// Scrim behind dialogs and the help.
 pub const SCRIM: Color32 = Color32::from_black_alpha(150);
 
 pub const TEXT: Color32 = rgb(0xdf, 0xe4, 0xea);
-/// Texto secundário: 7:1 sobre o trilho.
+/// Secondary text: 7:1 on the rail.
 pub const MUTED: Color32 = rgb(0x9a, 0xa4, 0xb0);
-/// Texto terciário: ≥4.5:1 sobre o trilho e o campo.
+/// Tertiary text: ≥4.5:1 on the rail and the field.
 pub const FAINT: Color32 = rgb(0x80, 0x8a, 0x97);
 
-/// Estados do link. Usados só para estado, nunca para decorar.
+/// Link states. Used only for state, never for decoration.
 pub const LINK: Color32 = rgb(0x4c, 0xc3, 0x8a);
 pub const EXPOSED: Color32 = rgb(0xe3, 0xa5, 0x3c);
 pub const RECONNECT: Color32 = rgb(0x6a, 0xa8, 0xff);
 pub const DOWN: Color32 = rgb(0xe5, 0x65, 0x5c);
-/// Preenchimento de botões destrutivos (texto branco a 5:1).
+/// Fill of destructive buttons (white text at 5:1).
 pub const DANGER: Color32 = rgb(0xb8, 0x3f, 0x36);
 
-/// Estado do link de um servidor ou de um terminal.
+/// Link state of a server or a terminal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Link {
-    /// Conectado por HTTPS (ou em loopback).
+    /// Connected over HTTPS (or on loopback).
     Secure,
-    /// Conectado sem HTTPS: o token trafega aberto.
+    /// Connected without HTTPS: the token travels unencrypted.
     Exposed,
-    /// Primeira conexão em andamento.
+    /// First connection in progress.
     Connecting,
-    /// Caiu e está tentando de novo.
+    /// Dropped and trying again.
     Reconnecting,
-    /// Fora do ar.
+    /// Down.
     Down,
 }
 
@@ -69,7 +69,7 @@ impl Link {
         }
     }
 
-    /// Nome do estado, para leitores de tela.
+    /// Name of the state, for screen readers.
     pub fn label(self) -> String {
         use tmuxlive_client::t;
         match self {
@@ -86,7 +86,7 @@ impl Link {
     }
 }
 
-/// Aplica tema, tipografia e densidade ao contexto.
+/// Applies theme, typography and density to the context.
 pub fn apply(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
     v.panel_fill = RAIL;
@@ -158,14 +158,14 @@ pub fn apply(ctx: &egui::Context) {
     });
 }
 
-/// Traço de link num retângulo pequeno (linhas da barra lateral e abas).
+/// Link line in a small rectangle (sidebar rows and tabs).
 pub fn link_glyph(painter: &Painter, rect: Rect, link: Link, time: f64) {
     let y = rect.center().y;
     let x0 = rect.left() + 1.0;
     let x1 = rect.right() - 1.0;
     if link.animated() {
-        // no tamanho de glifo: um segmento que percorre um trilho apagado (não
-        // confunde com reticências nem com o traço aberto do exposto)
+        // at glyph size: a segment travelling a dim track (not to be confused
+        // with an ellipsis or with the exposed open line)
         let c = link.color();
         painter.line_segment(
             [Pos2::new(x0, y), Pos2::new(x1, y)],
@@ -184,11 +184,11 @@ pub fn link_glyph(painter: &Painter, rect: Rect, link: Link, time: f64) {
     link_line(painter, x0, x1, y, 2.5, link, time, 4.0);
 }
 
-/// O mesmo traço na largura toda (borda superior do terminal).
+/// The same line at full width (the terminal's top edge).
 pub fn link_edge(painter: &Painter, rect: Rect, link: Link, time: f64) {
     if link == Link::Exposed {
-        // na largura toda: traços longos com vãos regulares de 16 px (aberto,
-        // sem parecer uma borda quebrada)
+        // at full width: long dashes with regular 16 px gaps (open, without
+        // looking like a broken border)
         let (y, stroke) = (rect.top() + 1.0, Stroke::new(2.0, EXPOSED));
         let mut x = rect.left();
         while x < rect.right() {
@@ -221,14 +221,14 @@ fn link_line(painter: &Painter, x0: f32, x1: f32, y: f32, width: f32, link: Link
             seg(x0, x1);
         }
         Link::Exposed => {
-            // aberto no meio: o link existe, mas sem proteção
+            // open in the middle: the link exists, but unprotected
             let gap = (len * 0.34).max(4.0);
             let mid = x0 + len / 2.0;
             seg(x0, mid - gap / 2.0);
             seg(mid + gap / 2.0, x1);
         }
         Link::Connecting | Link::Reconnecting => {
-            // tracejado que anda no sentido da conexão
+            // dashes moving in the connection's direction
             let period = dash * 2.0;
             let phase = ((time * 18.0) as f32).rem_euclid(period);
             let mut a = x0 - period + phase;
@@ -241,7 +241,7 @@ fn link_line(painter: &Painter, x0: f32, x1: f32, y: f32, width: f32, link: Link
             }
         }
         Link::Down => {
-            // cortado: as pontas ficam, o meio some, com o corte marcado
+            // cut: the ends stay, the middle goes, with the cut marked
             let gap = (len * 0.3).max(4.0);
             let mid = x0 + len / 2.0;
             let dim = Stroke::new(width, c.gamma_multiply(0.55));
@@ -259,7 +259,7 @@ fn link_line(painter: &Painter, x0: f32, x1: f32, y: f32, width: f32, link: Link
     }
 }
 
-/// Ícones desenhados (sem fontes de ícones), num traço só.
+/// Drawn icons (no icon fonts), in a single stroke.
 #[derive(Clone, Copy)]
 pub enum Icon {
     Plus,
@@ -296,14 +296,14 @@ fn draw_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
                 .collect();
             let end = *pts.last().unwrap();
             painter.add(egui::Shape::line(pts, s));
-            // ponta da seta
+            // arrow head
             painter.line_segment([end, end + Vec2::new(3.0, -1.0)], s);
             painter.line_segment([end, end + Vec2::new(0.5, -3.5)], s);
         }
     }
 }
 
-/// Botão de ícone com alvo de 24 px, fundo no hover e dica.
+/// Icon button with a 24 px target, hover background and tooltip.
 pub fn icon_button(ui: &mut Ui, icon: Icon, tooltip: String) -> Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
     if ui.is_rect_visible(rect) {
@@ -322,18 +322,18 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, tooltip: String) -> Response {
         let color = if resp.hovered() { TEXT } else { MUTED };
         draw_icon(p, rect, icon, color);
     }
-    // nome para leitores de tela (o ícone não tem texto)
+    // name for screen readers (the icon has no text)
     let name = tooltip.clone();
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
     resp.on_hover_text(tooltip)
 }
 
-/// Botão de ação destrutiva: preenchido em vermelho, com o verbo da ação.
+/// Destructive action button: filled red, with the action's verb.
 pub fn danger_button(ui: &mut Ui, text: String) -> Response {
     ui.add(egui::Button::new(egui::RichText::new(text).color(Color32::WHITE).strong()).fill(DANGER))
 }
 
-/// Botão da ação principal de um diálogo.
+/// Button for a dialog's main action.
 pub fn primary_button(ui: &mut Ui, enabled: bool, text: String) -> Response {
     ui.add_enabled(
         enabled,
@@ -341,11 +341,11 @@ pub fn primary_button(ui: &mut Ui, enabled: bool, text: String) -> Response {
     )
 }
 
-/// Espaço reservado para um traço de link numa linha de texto.
+/// Space reserved for a link line in a row of text.
 pub fn glyph_slot(ui: &mut Ui, link: Link) -> Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(16.0, 18.0), Sense::hover());
     link_glyph(ui.painter(), rect, link, ui.input(|i| i.time));
-    // o estado do link também para leitores de tela (o traço é só desenho)
+    // the link state for screen readers too (the line is only a drawing)
     let name = link.label();
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &name));
     resp

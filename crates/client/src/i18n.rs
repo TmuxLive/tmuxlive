@@ -1,16 +1,16 @@
-//! Textos da interface em português do Brasil e inglês (Fluent).
+//! Interface strings in Brazilian Portuguese and English (Fluent).
 //!
-//! Os catálogos ficam em `crates/client/locales/<idioma>/main.ftl` e vão
-//! embutidos no binário. Use a macro [`t!`](crate::t):
+//! The catalogs live in `crates/client/locales/<language>/main.ftl` and are
+//! embedded in the binary. Use the [`t!`](crate::t) macro:
 //!
 //! ```ignore
 //! t!("menu-open");
-//! t!("server-removed", name = nome);
+//! t!("server-removed", name = name);
 //! t!("status-servers", online = 2, total = 3);
 //! ```
 //!
-//! O idioma vem da escolha salva no `client.toml` (`language`), senão do
-//! sistema; o inglês é o padrão para qualquer outro idioma.
+//! The language comes from the choice saved in `client.toml` (`language`),
+//! otherwise from the system; English is the default for any other language.
 
 use std::{
     borrow::Cow,
@@ -24,8 +24,8 @@ static_loader! {
     static LOCALES = {
         locales: "./locales",
         fallback_language: "en",
-        // sem as marcas de isolamento bidirecional (U+2068/U+2069): o egui as
-        // desenharia como caracteres desconhecidos
+        // without the bidi isolation marks (U+2068/U+2069): egui would draw
+        // them as unknown characters
         customise: |bundle| bundle.set_use_isolating(false),
     };
 }
@@ -39,7 +39,7 @@ pub enum Lang {
 impl Lang {
     pub const ALL: [Lang; 2] = [Lang::PtBr, Lang::En];
 
-    /// Código gravado no `client.toml`.
+    /// Code saved in `client.toml`.
     pub fn code(self) -> &'static str {
         match self {
             Lang::PtBr => "pt-BR",
@@ -47,7 +47,7 @@ impl Lang {
         }
     }
 
-    /// Nome do idioma nele mesmo (não se traduz).
+    /// The language's name in itself (not translated).
     pub fn native_name(self) -> &'static str {
         match self {
             Lang::PtBr => "Português (Brasil)",
@@ -55,7 +55,7 @@ impl Lang {
         }
     }
 
-    /// Aceita `pt-BR`, `pt_BR.UTF-8`, `pt`, `en-US`...; outros idiomas → `None`.
+    /// Accepts `pt-BR`, `pt_BR.UTF-8`, `pt`, `en-US`...; other languages → `None`.
     pub fn from_code(code: &str) -> Option<Lang> {
         let c = code.trim().to_ascii_lowercase();
         if c.starts_with("pt") {
@@ -75,7 +75,7 @@ impl Lang {
     }
 }
 
-static CURRENT: AtomicU8 = AtomicU8::new(1); // inglês até alguém escolher
+static CURRENT: AtomicU8 = AtomicU8::new(1); // English until someone chooses
 
 pub fn set(lang: Lang) {
     CURRENT.store(lang as u8, Ordering::Relaxed);
@@ -88,14 +88,14 @@ pub fn current() -> Lang {
     }
 }
 
-/// Idioma do sistema (português se for qualquer variante de português; senão inglês).
+/// System language (Portuguese for any Portuguese variant; otherwise English).
 pub fn system() -> Lang {
     sys_locale::get_locale()
         .and_then(|l| Lang::from_code(&l))
         .unwrap_or(Lang::En)
 }
 
-/// Escolha salva (`Some("pt-BR")`) ou, sem ela, o idioma do sistema.
+/// Saved choice (`Some("pt-BR")`) or, without one, the system language.
 pub fn resolve(saved: Option<&str>) -> Lang {
     saved.and_then(Lang::from_code).unwrap_or_else(system)
 }
@@ -110,8 +110,8 @@ pub fn tr_args(key: &str, args: Vec<(&'static str, FluentValue<'static>)>) -> St
     LOCALES.lookup_with_args(&current().id(), key, &args)
 }
 
-/// Converte argumentos de [`t!`](crate::t) em valores do Fluent (números
-/// continuam números, para os plurais funcionarem).
+/// Converts [`t!`](crate::t) arguments into Fluent values (numbers stay
+/// numbers, so plurals work).
 pub trait Arg {
     fn into_arg(self) -> FluentValue<'static>;
 }
@@ -145,7 +145,7 @@ macro_rules! numeric_arg {
 }
 numeric_arg!(u16, u32, u64, usize, i32, i64);
 
-/// Texto traduzido: `t!("chave")` ou `t!("chave", nome = valor, ...)`.
+/// Translated text: `t!("key")` or `t!("key", name = value, ...)`.
 #[macro_export]
 macro_rules! t {
     ($key:expr) => {
@@ -163,7 +163,7 @@ macro_rules! t {
 mod tests {
     use super::*;
 
-    /// Toda chave de um catálogo existe no outro.
+    /// Every key in one catalog exists in the other.
     #[test]
     fn catalogs_have_the_same_keys() {
         fn keys(src: &str) -> std::collections::BTreeSet<String> {
@@ -178,12 +178,12 @@ mod tests {
         assert_eq!(
             pt.difference(&en).collect::<Vec<_>>(),
             Vec::<&String>::new(),
-            "faltam em en"
+            "missing in en"
         );
         assert_eq!(
             en.difference(&pt).collect::<Vec<_>>(),
             Vec::<&String>::new(),
-            "faltam em pt-BR"
+            "missing in pt-BR"
         );
     }
 

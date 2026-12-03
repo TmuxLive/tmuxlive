@@ -1,6 +1,6 @@
 [package]
 name = "tmuxlive"
-description = "TmuxLive: as sessões tmux das suas VPS numa janela"
+description = "TmuxLive: the tmux sessions of your VPSes in one window"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

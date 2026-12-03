@@ -1,0 +1,20 @@
+[package]
+name = "tmuxlive"
+description = "TmuxLive: as sessões tmux das suas VPS numa janela"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "tmuxlive"
+path = "src/main.rs"
+
+[dependencies]
+tmuxlive-client = { path = "../client" }
+tmuxlive-proto.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+crossterm = "0.29.0"
+vt100 = "0.16"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }

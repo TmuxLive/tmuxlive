@@ -1,7 +1,7 @@
-//! Terminal remoto embutido na TUI.
+//! Terminal remoto ao vivo de uma sessão.
 //!
 //! A saída do tmux remoto é interpretada por um emulador vt100 local e
-//! desenhada dentro do painel de prévia. As teclas recebidas pela TUI são
+//! desenhada pelo app. As teclas recebidas pelo app são
 //! convertidas de volta para as sequências que um terminal real enviaria.
 
 use std::sync::{Arc, Mutex};
@@ -22,7 +22,7 @@ pub enum Outgoing {
     Resize { cols: u16, rows: u16 },
 }
 
-/// Eventos da conexão para o loop da TUI. `generation` identifica a conexão, para
+/// Eventos da conexão para o app. `generation` identifica a conexão, para
 /// ignorar eventos atrasados de uma conexão anterior.
 pub enum LiveEvent {
     Connected { generation: u64 },
@@ -79,7 +79,7 @@ impl Live {
                                 let json = serde_json::to_string(&ClientMsg::Resize { cols, rows }).unwrap_or_default();
                                 Message::Text(json.into())
                             }
-                            None => { let _ = tx.close().await; return; } // fechado pela TUI
+                            None => { let _ = tx.close().await; return; } // fechado pelo app
                         };
                         if let Err(e) = tx.send(msg).await { break Some(e.to_string()); }
                     }

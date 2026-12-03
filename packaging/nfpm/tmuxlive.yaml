@@ -1,5 +1,6 @@
-# Pacotes deb/rpm/archlinux do cliente. Variáveis: VERSION, ARCH (amd64|arm64)
-# e, para assinar o rpm, RPM_SIGNING_KEY_FILE. Os binários vêm de pkg-bin/.
+# Pacotes deb/rpm/archlinux do app TmuxLive. Variáveis: VERSION, ARCH (amd64|arm64)
+# e, para assinar o rpm, RPM_SIGNING_KEY_FILE. O binário vem de pkg-bin/.
+# Wayland, X11 e OpenGL são carregados em tempo de execução (dlopen).
 name: tmuxlive
 arch: ${ARCH}
 platform: linux
@@ -12,14 +13,27 @@ vendor: TmuxLive
 homepage: https://github.com/TmuxLive/tmuxlive
 license: MIT
 description: |
-  Cliente TmuxLive: gerencie sessões tmux de um servidor remoto.
-  TUI com árvore de sessões e terminal ao vivo embutido, além de subcomandos
-  no estilo do tmux para scripts.
+  TmuxLive: as sessões tmux das suas VPS numa janela.
+  Servidores, sessões, janelas e painéis na barra lateral e terminais ao vivo
+  em abas, sem SSH: fala com o tmuxlive-server por HTTPS.
+overrides:
+  deb:
+    depends: [libc6 (>= 2.35), libegl1, libxkbcommon0]
+  rpm:
+    depends: ["libEGL.so.1()(64bit)", "libxkbcommon.so.0()(64bit)"]
+  archlinux:
+    depends: [glibc, libglvnd, libxkbcommon]
 contents:
   - src: pkg-bin/tmuxlive
     dst: /usr/bin/tmuxlive
     file_info:
       mode: 0755
+  - src: packaging/desktop/io.github.TmuxLive.tmuxlive.desktop
+    dst: /usr/share/applications/io.github.TmuxLive.tmuxlive.desktop
+  - src: packaging/desktop/tmuxlive.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.TmuxLive.tmuxlive.svg
+  - src: packaging/desktop/tmuxlive.png
+    dst: /usr/share/icons/hicolor/256x256/apps/io.github.TmuxLive.tmuxlive.png
   - src: README.md
     dst: /usr/share/doc/tmuxlive/README.md
 rpm:

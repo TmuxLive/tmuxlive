@@ -7,7 +7,7 @@ mod updater;
 use std::{io::Read, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
 use axum::Router;
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, builder::BoolishValueParser};
 use tracing_subscriber::EnvFilter;
 
 /// Servidor TmuxLive — expõe o tmux desta máquina para o cliente `tmuxlive`.
@@ -36,7 +36,7 @@ struct Args {
 
     /// Desliga a proteção contra `exit`. Por padrão, `exit` no último shell de
     /// uma sessão reinicia o shell em vez de destruir a sessão.
-    #[arg(long, env = "TMUXLIVE_NO_EXIT_GUARD")]
+    #[arg(long, env = "TMUXLIVE_NO_EXIT_GUARD", value_parser = BoolishValueParser::new())]
     no_exit_guard: bool,
 
     /// Binário do tmux.
@@ -44,7 +44,7 @@ struct Args {
     tmux_bin: String,
 
     /// Desliga a verificação/instalação automática de atualizações.
-    #[arg(long, env = "TMUXLIVE_NO_AUTO_UPDATE")]
+    #[arg(long, env = "TMUXLIVE_NO_AUTO_UPDATE", value_parser = BoolishValueParser::new())]
     no_auto_update: bool,
 
     /// Intervalo, em horas, entre verificações de atualização.
@@ -154,4 +154,33 @@ async fn main() -> anyhow::Result<()> {
 
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse_with_env(var: &str, value: &str) -> Args {
+        // SAFETY: só este teste lê/escreve variáveis TMUXLIVE_* do processo.
+        unsafe { std::env::set_var(var, value) };
+        let args = Args::try_parse_from(["tmuxlive-server"]).unwrap();
+        unsafe { std::env::remove_var(var) };
+        args
+    }
+
+    #[test]
+    fn boolish_env_flags() {
+        for v in ["1", "true", "yes", "on"] {
+            assert!(parse_with_env("TMUXLIVE_NO_AUTO_UPDATE", v).no_auto_update, "{v}");
+        }
+        for v in ["0", "false", "no", "off"] {
+            assert!(!parse_with_env("TMUXLIVE_NO_AUTO_UPDATE", v).no_auto_update, "{v}");
+        }
+        assert!(parse_with_env("TMUXLIVE_NO_EXIT_GUARD", "1").no_exit_guard);
+        assert!(
+            Args::try_parse_from(["tmuxlive-server", "--no-auto-update"])
+                .unwrap()
+                .no_auto_update
+        );
+    }
 }

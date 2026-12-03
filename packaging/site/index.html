@@ -18,8 +18,14 @@
   <a href="https://github.com/TmuxLive/tmuxlive">código</a> ·
   <a href="https://github.com/TmuxLive/tmuxlive/releases">releases</a></p>
 
-<p>O <code>tmuxlive-server</code> roda na VPS (Linux); o cliente <code>tmuxlive</code> roda na sua máquina.
+<p>O <code>tmuxlive-server</code> roda na VPS (Linux); o app <code>tmuxlive</code> roda na sua máquina
+(Linux, macOS, Windows).
 Todos os canais abaixo recebem atualizações automaticamente.</p>
+
+<h2>App (qualquer Linux)</h2>
+<p>Servidores, sessões e terminais em abas numa janela. Sem root, com atalho no menu e atualização
+automática (requer glibc 2.35+):</p>
+<pre><code>curl -fsSL @URL@/install.sh | sh -s -- client</code></pre>
 
 <h2>Servidor (VPS Linux)</h2>
 <p>Binário que se atualiza sozinho (verifica assinatura) + serviço systemd do usuário:</p>
@@ -40,17 +46,18 @@ sudo dnf install tmuxlive                           # ou tmuxlive-server
 <h2>Arch Linux (AUR)</h2>
 <pre><code>yay -S tmuxlive-bin                                 # ou tmuxlive-server-bin</code></pre>
 
-<h2>Flatpak (cliente)</h2>
+<h2>Flatpak</h2>
 <pre><code>flatpak remote-add --if-not-exists --user tmuxlive @URL@/tmuxlive.flatpakrepo
 flatpak install --user tmuxlive io.github.TmuxLive.tmuxlive
-flatpak run io.github.TmuxLive.tmuxlive</code></pre>
+flatpak run io.github.TmuxLive.tmuxlive               # ou abra TmuxLive pelo menu</code></pre>
 
 <h2>macOS (Homebrew)</h2>
 <pre><code>brew install tmuxlive/tap/tmuxlive</code></pre>
 
 <h2>Windows</h2>
 <p>Baixe o <code>.msi</code> da <a href="https://github.com/TmuxLive/tmuxlive/releases/latest">última release</a>.
-O instalador é por usuário (não pede administrador) e o <code>tmuxlive</code> se atualiza sozinho.</p>
+O instalador é por usuário (não pede administrador), cria o atalho <strong>TmuxLive</strong> no Menu
+Iniciar e o app se atualiza sozinho.</p>
 
 <h2>Verificação</h2>
 <p>Os repositórios são assinados com a chave GPG <a href="packages.asc">packages.asc</a>.

@@ -1,12 +1,12 @@
-//! Atualização do cliente: `tmuxlive update` e verificação automática
-//! (no máximo uma vez por dia) quando a TUI abre.
+//! Atualização do app: verificação automática (no máximo uma vez por dia,
+//! ao abrir) e sob demanda pelo botão do app.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
-use tmuxlive_update::{Outcome, Program, Updater};
+use tmuxlive_update::{InstallMethod, Outcome, Program, Updater};
 
-use crate::config;
+use crate::{config, t};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 3600);
@@ -14,7 +14,7 @@ const CHECK_EVERY: Duration = Duration::from_secs(24 * 3600);
 /// Auto-update ligado? Desliga com `auto_update = false` no client.toml ou
 /// com a variável `TMUXLIVE_NO_AUTO_UPDATE`.
 pub fn auto_enabled() -> bool {
-    std::env::var_os("TMUXLIVE_NO_AUTO_UPDATE").is_none()
+    !env_flag(std::env::var("TMUXLIVE_NO_AUTO_UPDATE").ok().as_deref())
         && config::load().ok().and_then(|c| c.auto_update) != Some(false)
 }
 
@@ -40,30 +40,78 @@ fn due() -> bool {
     true
 }
 
-/// Verificação em segundo plano da TUI. Devolve um aviso para exibir, se houver.
-/// Erros (sem internet, GitHub fora do ar...) são ignorados em silêncio.
+/// Verificação em segundo plano ao abrir o app. Devolve um aviso para exibir,
+/// se houver. Erros (sem internet, GitHub fora do ar...) são ignorados.
 pub async fn background() -> Option<String> {
     if !auto_enabled() || !due() {
         return None;
     }
-    match Updater::new(Program::Client, VERSION).ok()?.run().await.ok()? {
+    let outcome = Updater::new(Program::Client, VERSION).ok()?.run().await.ok()?;
+    match outcome {
         Outcome::UpToDate(_) => None,
-        Outcome::Updated { to, .. } => Some(format!("⬆ atualizado para {to} — vale na próxima execução")),
-        Outcome::Available { version, hint, .. } => Some(format!("⬆ versão {version} disponível: {hint}")),
+        other => Some(describe(other)),
     }
 }
 
-/// `tmuxlive update`.
-pub async fn update_now() -> Result<()> {
-    let updater = Updater::new(Program::Client, VERSION)?;
-    println!("versão instalada: {}", updater.current());
-    match updater.run().await? {
-        Outcome::UpToDate(v) => println!("tmuxlive {v} já é a versão mais recente"),
-        Outcome::Updated { from, to } => println!("tmuxlive atualizado de {from} para {to}"),
-        Outcome::Available { version, method, hint } => println!(
-            "nova versão {version} disponível. Este tmuxlive foi instalado como {}; atualize com:\n  {hint}",
-            method.label()
-        ),
+/// Verificação pedida pelo usuário: sempre consulta e sempre diz o resultado.
+pub async fn check_now() -> Result<String> {
+    let outcome = Updater::new(Program::Client, VERSION)?.run().await?;
+    Ok(describe(outcome))
+}
+
+fn describe(outcome: Outcome) -> String {
+    match outcome {
+        Outcome::UpToDate(v) => t!("update-up-to-date", version = v.to_string()),
+        Outcome::Updated { to, .. } => t!("update-installed", version = to.to_string()),
+        Outcome::Available { version, method, hint } => {
+            // os comandos do gerenciador não se traduzem; o resto sim
+            let hint = match method {
+                InstallMethod::Standalone => t!("update-hint-reopen"),
+                _ => hint,
+            };
+            t!(
+                "update-available",
+                version = version.to_string(),
+                method = method_label(method),
+                hint = hint
+            )
+        }
     }
-    Ok(())
+}
+
+fn method_label(method: InstallMethod) -> String {
+    match method {
+        InstallMethod::Deb => t!("install-deb"),
+        InstallMethod::Rpm => t!("install-rpm"),
+        InstallMethod::Arch => t!("install-arch"),
+        InstallMethod::Flatpak => t!("install-flatpak"),
+        InstallMethod::Homebrew => t!("install-homebrew"),
+        InstallMethod::Standalone => t!("install-standalone"),
+    }
+}
+
+/// Valor de variável booleana como o servidor aceita: `1`/`true`/`yes`/`on`
+/// ligam; ausente, vazio, `0`/`false`/`no`/`off` desligam. Outros valores
+/// contam como ligado (quem definiu a variável quis desligar o update).
+fn env_flag(v: Option<&str>) -> bool {
+    match v.map(|s| s.trim().to_ascii_lowercase()) {
+        None => false,
+        Some(s) => !matches!(s.as_str(), "" | "0" | "false" | "no" | "off" | "n" | "f"),
+    }
+}
+
+#[cfg(test)]
+mod env_tests {
+    use super::env_flag;
+
+    #[test]
+    fn parses_env_flag() {
+        for v in ["1", "true", "YES", "on"] {
+            assert!(env_flag(Some(v)), "{v}");
+        }
+        for v in ["0", "false", "no", "off", ""] {
+            assert!(!env_flag(Some(v)), "{v}");
+        }
+        assert!(!env_flag(None));
+    }
 }

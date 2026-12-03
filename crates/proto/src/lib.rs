@@ -125,6 +125,13 @@ pub struct Split {
     pub command: Option<String>,
 }
 
+/// Rolagem do histórico de um painel: `lines > 0` volta no histórico (entra no
+/// copy-mode do tmux), `lines < 0` avança (e sai do copy-mode ao chegar ao fim).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Scroll {
+    pub lines: i32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Keys {
     #[serde(default)]

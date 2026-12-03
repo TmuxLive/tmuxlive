@@ -4,6 +4,8 @@ use anyhow::{Context, Result, anyhow, bail};
 use reqwest::{Method, StatusCode};
 use serde::{Serialize, de::DeserializeOwned};
 use tmuxlive_proto::*;
+
+use crate::{errors::Problem, t};
 use url::Url;
 
 /// Service token do Cloudflare Access, para servidores atrás de um Cloudflare
@@ -22,9 +24,9 @@ impl CfAccess {
     /// Pares (header, valor); o segredo vai marcado como sensível.
     pub fn headers(&self) -> Result<Vec<(&'static str, reqwest::header::HeaderValue)>> {
         let id =
-            reqwest::header::HeaderValue::from_str(self.client_id.trim()).context("CF Access client id inválido")?;
+            reqwest::header::HeaderValue::from_str(self.client_id.trim()).with_context(|| t!("error-cf-id-invalid"))?;
         let mut secret = reqwest::header::HeaderValue::from_str(self.client_secret.trim())
-            .context("CF Access client secret inválido")?;
+            .with_context(|| t!("error-cf-secret-invalid"))?;
         secret.set_sensitive(true);
         Ok(vec![(Self::ID_HEADER, id), (Self::SECRET_HEADER, secret)])
     }
@@ -40,9 +42,9 @@ pub struct Client {
 
 impl Client {
     pub fn new(base: &str, token: String, access: Option<CfAccess>) -> Result<Self> {
-        let mut base = Url::parse(base).with_context(|| format!("URL inválida: {base}"))?;
+        let mut base = Url::parse(base).with_context(|| t!("error-url-invalid", url = base))?;
         if !matches!(base.scheme(), "http" | "https") {
-            bail!("a URL deve começar com http:// ou https://");
+            bail!(t!("error-url-scheme"));
         }
         if !base.path().ends_with('/') {
             base.set_path(&format!("{}/", base.path()));
@@ -95,24 +97,19 @@ impl Client {
         let res = req
             .send()
             .await
-            .with_context(|| format!("sem conexão com {}", self.base))?;
+            .with_context(|| t!("error-no-connection", url = self.base.to_string()))?;
         let status = res.status();
         if status.is_success() {
             return Ok(res);
         }
         if status.is_redirection() && is_access_login(&res) {
             if self.access.is_some() {
-                bail!(
-                    "o Cloudflare Access recusou o service token (verifique o id, o segredo e a policy Service Auth)"
-                );
+                return Err(Problem::AccessToken.into());
             }
-            bail!(
-                "o servidor está protegido pelo Cloudflare Access: informe um service token \
-                 (`tmuxlive login --cf-access-client-id <id> <url>` ou TMUXLIVE_CF_ACCESS_CLIENT_ID/SECRET)"
-            );
+            return Err(Problem::AccessLogin.into());
         }
         if status == StatusCode::FORBIDDEN && self.access.is_some() && res.headers().contains_key("cf-ray") {
-            bail!("o Cloudflare Access recusou o service token (verifique o id, o segredo e a policy Service Auth)");
+            return Err(Problem::AccessToken.into());
         }
         let msg = res
             .json::<ErrorBody>()
@@ -120,7 +117,10 @@ impl Client {
             .map(|e| e.error)
             .unwrap_or_else(|_| status.to_string());
         if status == StatusCode::UNAUTHORIZED {
-            bail!("token recusado pelo servidor (rode `tmuxlive login`)");
+            return Err(Problem::Token.into());
+        }
+        if status == StatusCode::NOT_FOUND && path.ends_with("/scroll") {
+            return Err(Problem::OldServer.into());
         }
         Err(anyhow!(msg))
     }
@@ -215,6 +215,17 @@ impl Client {
             .await
     }
 
+    /// Rola o histórico do painel (`lines > 0` volta). Servidores anteriores à
+    /// v0.5 não têm esta rota e respondem com erro.
+    pub async fn scroll(&self, pid: u32, lines: i32) -> Result<()> {
+        self.unit(
+            Method::POST,
+            &format!("api/panes/{pid}/scroll"),
+            Some(&Scroll { lines }),
+        )
+        .await
+    }
+
     pub async fn kill_pane(&self, pid: u32) -> Result<()> {
         self.unit(Method::DELETE, &format!("api/panes/{pid}"), None::<&()>)
             .await
@@ -234,8 +245,7 @@ impl Client {
     pub fn attach_url(&self, sid: u32, cols: u16, rows: u16) -> Result<Url> {
         let mut u = self.url(&format!("ws/attach/{sid}?cols={cols}&rows={rows}"))?;
         let scheme = if u.scheme() == "https" { "wss" } else { "ws" };
-        u.set_scheme(scheme)
-            .map_err(|_| anyhow!("não foi possível montar a URL do WebSocket"))?;
+        u.set_scheme(scheme).map_err(|_| anyhow!(t!("error-ws-url")))?;
         Ok(u)
     }
 

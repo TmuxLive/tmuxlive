@@ -199,7 +199,7 @@ mod tests {
             t!("status-servers", online = 2usize, total = 3usize),
             "2 de 3 servidores online"
         );
-        assert_eq!(t!("server-removed", name = "prod"), "servidor \"prod\" removido");
+        assert_eq!(t!("server-removed", name = "prod"), "servidor “prod” removido");
         set(Lang::En);
         assert_eq!(t!("menu-open"), "Open");
         assert_eq!(t!("session-windows", windows = 1u32), "1 window");

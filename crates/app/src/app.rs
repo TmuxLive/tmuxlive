@@ -1351,11 +1351,17 @@ impl DesktopApp {
                             }
                         });
                         // a causa provável na própria linha; a cadeia técnica na dica
-                        ui.add(egui::Label::new(RichText::new(&e.summary).small().color(FAINT)).wrap())
+                        ui.add(egui::Label::new(RichText::new(&e.summary).small().color(FAINT)).truncate())
                             .on_hover_text(&e.detail);
                         if needs_edit(e) {
                             let n = name.clone();
-                            if ui.small_button(t!("menu-edit")).clicked() {
+                            if ui
+                                .add(
+                                    egui::Button::new(RichText::new(t!("menu-edit")).small())
+                                        .min_size(egui::vec2(0.0, 24.0)),
+                                )
+                                .clicked()
+                            {
                                 todo.push(Box::new(move |a| a.edit_server(&n)));
                             }
                         }
@@ -1480,7 +1486,8 @@ impl DesktopApp {
                     let active_pane = w.active_pane().map(|p| (p.id, p.current_command.clone()));
                     ui.horizontal(|ui| {
                         let label = format!("{} · {}", w.window.index, w.window.name);
-                        let text = RichText::new(label).color(if w.window.active { TEXT } else { MUTED });
+                        // o destaque de janela ativa só faz sentido na sessão da aba ativa
+                        let text = RichText::new(label).color(if w.window.active && active { TEXT } else { MUTED });
                         let tip = w.pane_list.first().map(|p| p.current_path.clone()).unwrap_or_default();
                         let r = ui.selectable_label(false, text).on_hover_text(tip);
                         rail_item(ui, &r);
@@ -1507,9 +1514,14 @@ impl DesktopApp {
                                         "pane-label",
                                         index = p.index + 1,
                                         command = &p.current_command,
-                                        dir = dir_name(&p.current_path)
+                                        dir = dir_name(&p.current_path),
+                                        size = format!("{}×{}", p.width, p.height)
                                     );
-                                    let text = RichText::new(label).small().color(if p.active { TEXT } else { FAINT });
+                                    let text = RichText::new(label).small().color(if p.active && active {
+                                        TEXT
+                                    } else {
+                                        FAINT
+                                    });
                                     let r = ui
                                         .selectable_label(false, text)
                                         .on_hover_text(format!("{}  ·  {}×{}", p.current_path, p.width, p.height));
@@ -1964,10 +1976,18 @@ impl DesktopApp {
                         theme::link_glyph(ui.painter(), r, v.link(), time);
                         ui.label(RichText::new(&v.server.name).strong().color(TEXT));
                         if let Conn::Offline(e) = &v.conn {
-                            ui.label(RichText::new(t!("link-down")).small().color(theme::DOWN))
-                                .on_hover_text(&e.summary);
+                            ui.label(
+                                RichText::new(t!("server-down-retry", secs = self.server_retry_in(v)))
+                                    .small()
+                                    .color(theme::DOWN),
+                            )
+                            .on_hover_text(&e.summary);
                         }
                     });
+                    if v.tree.is_empty() {
+                        ui.add_space(6.0);
+                        continue;
+                    }
                     ui.indent(("open-list", &v.server.name), |ui| {
                         if !v.online() {
                             ui.set_opacity(0.55);
@@ -2330,14 +2350,12 @@ impl DesktopApp {
             open = false;
         }
         let time = ctx.input(|i| i.time);
-        egui::Window::new(t!("help-title"))
-            .title_bar(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .frame(egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)))
-            .collapsible(false)
-            .resizable(false)
-            .default_width(500.0)
+        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22));
+        let max_h = (ctx.content_rect().height() - 120.0).max(240.0);
+        let modal = egui::Modal::new(egui::Id::unique("tmuxlive-help"))
+            .frame(frame)
             .show(ctx, |ui| {
+                ui.set_width(520.0);
                 ui.horizontal(|ui| {
                     ui.heading(t!("help-title"));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2347,72 +2365,106 @@ impl DesktopApp {
                     });
                 });
                 ui.add_space(8.0);
-                // legenda do traço de conexão, a linguagem central do app
-                ui.label(RichText::new(t!("help-legend")).strong());
-                ui.add_space(4.0);
-                for link in [Link::Secure, Link::Exposed, Link::Reconnecting, Link::Down] {
-                    ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 20.0), egui::Sense::hover());
-                        theme::link_glyph(ui.painter(), r, link, time);
-                        ui.label(link_text(link));
-                    });
-                }
-                ui.add_space(10.0);
-                ui.label(RichText::new(t!("help-shortcuts")).strong());
-                ui.add_space(4.0);
-                egui::Grid::new("shortcuts")
-                    .num_columns(2)
-                    .spacing([16.0, 6.0])
+                egui::ScrollArea::vertical()
+                    .max_height(max_h)
+                    .min_scrolled_height(max_h.min(680.0))
                     .show(ui, |ui| {
-                        for (keys, what) in [
-                            (shortcut("P"), t!("help-key-palette")),
-                            (shortcut("T"), t!("help-key-new-session")),
-                            (shortcut("W"), t!("help-key-close-tab")),
-                            ("Ctrl+PgUp / PgDn".to_string(), t!("help-key-cycle")),
-                            (format!("{} / {}", shortcut("D"), shortcut("S")), t!("help-key-split")),
-                            (shortcut("N"), t!("help-key-new-window")),
-                            (shortcut("R"), t!("help-key-rename")),
-                            (shortcut("Z"), t!("help-key-zoom")),
-                            (shortcut("K"), t!("help-key-send")),
-                            (shortcut("E"), t!("help-key-rail")),
-                            ("Ctrl+Shift+C / V".to_string(), t!("help-key-copy-paste")),
-                            (format!("{} − 0", shortcut("=")), t!("help-key-font")),
-                            ("F1".to_string(), t!("help-key-help")),
+                        // legenda do traço de conexão, a linguagem central do app
+                        ui.label(RichText::new(t!("help-legend")).strong());
+                        ui.add_space(4.0);
+                        for link in [
+                            Link::Secure,
+                            Link::Exposed,
+                            Link::Connecting,
+                            Link::Reconnecting,
+                            Link::Down,
                         ] {
-                            ui.label(RichText::new(keys).monospace().color(TEXT));
-                            ui.label(what);
-                            ui.end_row();
+                            ui.horizontal(|ui| {
+                                let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 20.0), egui::Sense::hover());
+                                theme::link_glyph(ui.painter(), r, link, time);
+                                ui.label(link_text(link));
+                            });
                         }
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(t!("help-shortcuts")).strong());
+                        let groups: [(String, Vec<(String, String)>); 3] = [
+                            (
+                                t!("help-group-sessions"),
+                                vec![
+                                    (shortcut("P"), t!("help-key-palette")),
+                                    (shortcut("T"), t!("help-key-new-session")),
+                                    (shortcut("R"), t!("help-key-rename")),
+                                    (shortcut("W"), t!("help-key-close-tab")),
+                                    ("Ctrl+PgUp / Ctrl+PgDn".to_string(), t!("help-key-cycle")),
+                                    (shortcut("E"), t!("help-key-rail")),
+                                ],
+                            ),
+                            (
+                                t!("help-group-panes"),
+                                vec![
+                                    (format!("{} / {}", shortcut("D"), shortcut("S")), t!("help-key-split")),
+                                    (shortcut("N"), t!("help-key-new-window")),
+                                    (shortcut("Z"), t!("help-key-zoom")),
+                                    (shortcut("K"), t!("help-key-send")),
+                                ],
+                            ),
+                            (
+                                t!("help-group-view"),
+                                vec![
+                                    ("Ctrl+Shift+C / Ctrl+Shift+V".to_string(), t!("help-key-copy-paste")),
+                                    (format!("{} / − / 0", shortcut("=")), t!("help-key-font")),
+                                    ("F1".to_string(), t!("help-key-help")),
+                                ],
+                            ),
+                        ];
+                        for (gi, (title, keys)) in groups.iter().enumerate() {
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(title.as_str()).small().color(MUTED));
+                            egui::Grid::new(("shortcuts", gi))
+                                .num_columns(2)
+                                .min_col_width(250.0)
+                                .spacing([16.0, 6.0])
+                                .show(ui, |ui| {
+                                    for (k, what) in keys {
+                                        ui.label(RichText::new(k.as_str()).monospace().color(TEXT));
+                                        ui.label(what.as_str());
+                                        ui.end_row();
+                                    }
+                                });
+                        }
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(t!("help-mouse")).color(MUTED));
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(t!("help-config")).strong());
+                        code_line(ui, &config::path().map(|p| p.display().to_string()).unwrap_or_default());
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(t!("help-docs")).strong());
+                        ui.horizontal(|ui| {
+                            if ui.link(DOCS_URL).clicked() {
+                                open_url(DOCS_URL);
+                            }
+                            if ui.small_button(t!("button-copy")).clicked() {
+                                ui.ctx().copy_text(DOCS_URL.to_string());
+                            }
+                        });
+                        ui.add_space(10.0);
+                        if let Some(n) = &self.update_notice {
+                            ui.label(RichText::new(n.as_str()).color(theme::EXPOSED));
+                        }
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(format!("TmuxLive {}", env!("CARGO_PKG_VERSION"))).color(MUTED));
+                            if ui
+                                .add_enabled(!self.checking_update, egui::Button::new(t!("version-check-tooltip")))
+                                .clicked()
+                            {
+                                check = true;
+                            }
+                        });
                     });
-                ui.add_space(10.0);
-                ui.label(RichText::new(t!("help-mouse")).color(MUTED));
-                ui.add_space(10.0);
-                ui.label(RichText::new(t!("help-config")).strong());
-                code_line(ui, &config::path().map(|p| p.display().to_string()).unwrap_or_default());
-                ui.add_space(10.0);
-                ui.label(RichText::new(t!("help-docs")).strong());
-                ui.horizontal(|ui| {
-                    if ui.link(DOCS_URL).clicked() {
-                        open_url(DOCS_URL);
-                    }
-                    if ui.small_button(t!("button-copy")).clicked() {
-                        ui.ctx().copy_text(DOCS_URL.to_string());
-                    }
-                });
-                ui.add_space(10.0);
-                if let Some(n) = &self.update_notice {
-                    ui.label(RichText::new(n.as_str()).color(theme::EXPOSED));
-                }
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("TmuxLive {}", env!("CARGO_PKG_VERSION"))).color(MUTED));
-                    if ui
-                        .add_enabled(!self.checking_update, egui::Button::new(t!("version-check-tooltip")))
-                        .clicked()
-                    {
-                        check = true;
-                    }
-                });
             });
+        if modal.should_close() {
+            open = false;
+        }
         if self.help_open && !open {
             self.focus_terminal = true;
         }
@@ -2449,7 +2501,13 @@ impl DesktopApp {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 20.0), egui::Sense::hover());
                 theme::link_glyph(ui.painter(), r, link, time);
                 ui.label(RichText::new(format!("{} · {}", tab.server, tab.name)).color(TEXT));
-                ui.label(RichText::new(link_text(link)).color(link_tone(link)));
+                // a versão longa de "sem HTTPS" já está na tira de abas
+                let text = if link == Link::Exposed {
+                    t!("link-exposed-short")
+                } else {
+                    link_text(link)
+                };
+                ui.label(RichText::new(text).color(link_tone(link)));
             } else if !self.servers.is_empty() {
                 let online = self.servers.iter().filter(|v| v.online()).count();
                 ui.label(RichText::new(t!("status-servers", online = online, total = self.servers.len())).color(MUTED));
@@ -2530,8 +2588,8 @@ impl DesktopApp {
             Some(l) => l.native_name().to_string(),
         };
         let shown = match saved {
-            None => t!("language-auto-short", code = i18n::current().code()),
-            Some(l) => l.code().to_string(),
+            None => t!("language-auto-short", code = short_lang(i18n::current())),
+            Some(l) => short_lang(l).to_string(),
         };
         egui::ComboBox::from_id_salt("language")
             .selected_text(shown)
@@ -2564,6 +2622,14 @@ fn new_server_dialog() -> Dialog {
         focus: true,
         ack_http: false,
         orig_url: String::new(),
+    }
+}
+
+/// Nome curto do idioma, na própria língua.
+fn short_lang(l: Lang) -> &'static str {
+    match l {
+        Lang::PtBr => "Português",
+        Lang::En => "English",
     }
 }
 

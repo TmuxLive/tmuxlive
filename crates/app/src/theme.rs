@@ -23,7 +23,7 @@ pub const FIELD: Color32 = rgb(0x0e, 0x10, 0x14);
 pub const SURFACE: Color32 = rgb(0x1b, 0x20, 0x29);
 pub const HOVER: Color32 = rgb(0x24, 0x2b, 0x36);
 pub const SELECTED: Color32 = rgb(0x2a, 0x36, 0x47);
-pub const BORDER: Color32 = rgb(0x2c, 0x34, 0x40);
+pub const BORDER: Color32 = rgb(0x36, 0x3f, 0x4c);
 /// Contorno de controles e da aba ativa: 3:1 sobre o trilho e o campo.
 pub const EDGE: Color32 = rgb(0x64, 0x6e, 0x7d);
 pub const FOCUS: Color32 = rgb(0x55, 0x66, 0x7c);

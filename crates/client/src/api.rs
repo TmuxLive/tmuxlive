@@ -250,8 +250,14 @@ impl Client {
     }
 
     pub fn is_secure(&self) -> bool {
+        // HTTPS, ou um endereço de loopback (o token não sai da máquina)
         self.base.scheme() == "https"
-            || matches!(self.base.host_str(), Some("localhost" | "127.0.0.1" | "::1" | "[::1]"))
+            || match self.base.host() {
+                Some(url::Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
+                Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+                Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+                None => false,
+            }
     }
 }
 
@@ -293,6 +299,12 @@ mod tests {
         );
         assert!(c.is_secure());
         assert!(!Client::new("http://1.2.3.4", "t".into(), None).unwrap().is_secure());
+        assert!(
+            Client::new("http://127.0.0.2:7681", "t".into(), None)
+                .unwrap()
+                .is_secure()
+        );
+        assert!(Client::new("http://[::1]:7681", "t".into(), None).unwrap().is_secure());
         assert!(Client::new("ftp://x", "t".into(), None).is_err());
     }
 

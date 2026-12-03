@@ -7,7 +7,7 @@ colors:
   surface: "#1b2029"
   hover: "#242b36"
   selected: "#2a3647"
-  border: "#2c3440"
+  border: "#363f4c"
   edge: "#646e7d"
   focus: "#55667c"
   text: "#dfe4ea"
@@ -158,7 +158,7 @@ As cores de estado ocupam o papel que em outros sistemas seria o acento. Nenhuma
 - **Superfície** (surface): diálogos, menus, faixa de reconexão, botões em repouso.
 - **Hover** (hover): fundo de botão e de botão de ícone sob o ponteiro ou com foco do teclado.
 - **Selecionado** (selected): aba ativa, botão pressionado, seleção de texto (inclusive células selecionadas no terminal).
-- **Borda** (border): contorno de 1 px de diálogos, menus e separadores.
+- **Borda** (border): contorno de 1 px de diálogos e menus, guias da árvore e separadores. Guias e separadores são decorativos (a estrutura também é dada por recuo e espaço), por isso ficam discretos (≈1,7:1) e fora da exigência de 3:1; tudo que identifica um controle usa o Contorno.
 - **Contorno** (edge): contorno de 1 px de botões, campos, cartões e da aba ativa; 3:1 sobre o trilho e o campo, para o controle ser reconhecível sem o preenchimento.
 - **Foco** (focus): contorno de 1 px de foco e de hover em controles; anel de foco do terminal.
 - **Texto** (text): texto principal, nomes de servidor online, sessões abertas, preenchimento do botão principal.

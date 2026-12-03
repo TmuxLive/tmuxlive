@@ -26,7 +26,7 @@ session-windows = { $windows ->
         [one] 1 window
        *[other] { $windows } windows
     }
-pane-label = Pane { $index } · { $command } · { $dir }
+pane-label = Pane { $index } · { $command } · { $dir } · { $size }
 menu-more = More actions
 
 ## Menus
@@ -67,16 +67,16 @@ button-send = Send
 ## Confirmations
 
 confirm-remove-server-title = Remove server?
-confirm-remove-server = "{ $name }" will be removed from this app's list. The server and its sessions are not affected.
+confirm-remove-server = “{ $name }” will be removed from this app's list. The server and its sessions are not affected.
 button-remove-server = Remove server
 confirm-kill-session-title = Kill session?
-confirm-kill-session = Kill "{ $name }" on { $server }? { $panes ->
+confirm-kill-session = Kill “{ $name }” on { $server }? { $panes ->
         [one] Its pane and the processes in it will be terminated
        *[other] Its { $panes } panes and the processes in them will be terminated
     } (running: { $commands }). To just leave, close the tab: the session keeps running.
 button-kill-session = Kill session
 confirm-close-window-title = Close window?
-confirm-close-window = Close window "{ $name }" on { $server }? The processes in it will be terminated.
+confirm-close-window = Close window “{ $name }” on { $server }? The processes in it will be terminated.
 button-close-window = Close window
 confirm-close-pane-title = Close pane?
 confirm-close-pane = Close the { $command } pane on { $server }? The process in it will be terminated.
@@ -178,7 +178,7 @@ help-docs = Documentation
 
 toast-save-config-failed = Could not save the configuration: { $error }
 toast-empty-text = Type a name or command; nothing was done.
-action-session-created = session "{ $name }" created
+action-session-created = session “{ $name }” created
 action-window-created = window created
 action-session-renamed = session renamed
 action-window-renamed = window renamed
@@ -188,11 +188,11 @@ action-window-closed = window closed
 action-pane-closed = pane closed
 action-pane-split = pane split
 action-zoom-toggled = pane zoomed or restored
-server-removed = server "{ $name }" removed
-server-now-default = "{ $name }" is now the default server
-server-added = server "{ $name }" added
-server-updated = server "{ $name }" updated
-server-name-taken = A server named "{ $name }" already exists.
+server-removed = server “{ $name }” removed
+server-now-default = “{ $name }” is now the default server
+server-added = server “{ $name }” added
+server-updated = server “{ $name }” updated
+server-name-taken = A server named “{ $name }” already exists.
 cf-access-incomplete = The Cloudflare Access service token needs both the Client ID and the Client Secret.
 
 ## Updates
@@ -231,7 +231,7 @@ error-url-invalid = invalid URL: { $url }
 error-url-scheme = The URL must start with http:// or https://
 error-no-connection = no connection to { $url }
 error-ws-url = could not build the WebSocket URL
-error-server-not-found = Server "{ $name }" not found.
+error-server-not-found = Server “{ $name }” not found.
 error-name-empty = The server name cannot be empty.
 error-name-invalid = Invalid server name: { $name }
 error-config-dir = could not find the configuration directory
@@ -242,8 +242,8 @@ error-runtime = could not start the runtime
 
 ## Rodada 2 da crítica
 
-tab-ended-killed = session "{ $session }" was killed on the server
-tab-ended-detached = "{ $session }" was detached (by another client or the tmux prefix); the session keeps running on the server
+tab-ended-killed = session “{ $session }” was killed on the server
+tab-ended-detached = “{ $session }” was detached (by another client or the tmux prefix); the session keeps running on the server
 tab-closed = Tab closed · { $session } keeps running on { $server }
 tab-reconnected = { $label } reconnected; nothing was lost.
 tab-typing-paused = What you type now does not reach the server.
@@ -263,6 +263,11 @@ help-key-send = Send a command to the pane
 help-key-rail = Go to the server list (Tab moves, Enter opens)
 
 button-reopen = Reopen
-field-session-name = Name (optional; left empty, it becomes "{ $name }")
+field-session-name = Name (optional; left empty, it becomes “{ $name }”)
 save-http-needs-ack = Tick the confirmation above to save a connection without HTTPS.
 server-reconnecting-retry = Reconnecting · retrying in { $secs } s
+
+link-exposed-short = No HTTPS
+help-group-sessions = Sessions and tabs
+help-group-panes = Panes and windows
+help-group-view = Text and help

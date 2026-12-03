@@ -26,7 +26,7 @@ session-windows = { $windows ->
         [one] 1 janela
        *[other] { $windows } janelas
     }
-pane-label = Painel { $index } · { $command } · { $dir }
+pane-label = Painel { $index } · { $command } · { $dir } · { $size }
 menu-more = Mais ações
 
 ## Menus
@@ -67,16 +67,16 @@ button-send = Enviar
 ## Confirmações
 
 confirm-remove-server-title = Remover servidor?
-confirm-remove-server = "{ $name }" sai da lista deste app. O servidor e as sessões nele não são afetados.
+confirm-remove-server = “{ $name }” sai da lista deste app. O servidor e as sessões nele não são afetados.
 button-remove-server = Remover servidor
 confirm-kill-session-title = Encerrar sessão?
-confirm-kill-session = Encerrar "{ $name }" em { $server }? { $panes ->
+confirm-kill-session = Encerrar “{ $name }” em { $server }? { $panes ->
         [one] O painel e os processos nele serão finalizados
        *[other] Os { $panes } painéis e os processos neles serão finalizados
     } (rodando: { $commands }). Para só sair, feche a aba: a sessão continua.
 button-kill-session = Encerrar sessão
 confirm-close-window-title = Fechar janela?
-confirm-close-window = Fechar a janela "{ $name }" em { $server }? Os processos nela serão finalizados.
+confirm-close-window = Fechar a janela “{ $name }” em { $server }? Os processos nela serão finalizados.
 button-close-window = Fechar janela
 confirm-close-pane-title = Fechar painel?
 confirm-close-pane = Fechar o painel { $command } em { $server }? O processo nele será finalizado.
@@ -178,7 +178,7 @@ help-docs = Documentação
 
 toast-save-config-failed = Não foi possível salvar a configuração: { $error }
 toast-empty-text = Digite um nome ou comando; nada foi feito.
-action-session-created = sessão "{ $name }" criada
+action-session-created = sessão “{ $name }” criada
 action-window-created = janela criada
 action-session-renamed = sessão renomeada
 action-window-renamed = janela renomeada
@@ -188,11 +188,11 @@ action-window-closed = janela fechada
 action-pane-closed = painel fechado
 action-pane-split = painel dividido
 action-zoom-toggled = painel ampliado ou restaurado
-server-removed = servidor "{ $name }" removido
-server-now-default = "{ $name }" agora é o servidor padrão
-server-added = servidor "{ $name }" adicionado
-server-updated = servidor "{ $name }" atualizado
-server-name-taken = Já existe um servidor chamado "{ $name }".
+server-removed = servidor “{ $name }” removido
+server-now-default = “{ $name }” agora é o servidor padrão
+server-added = servidor “{ $name }” adicionado
+server-updated = servidor “{ $name }” atualizado
+server-name-taken = Já existe um servidor chamado “{ $name }”.
 cf-access-incomplete = O service token do Cloudflare Access precisa do Client ID e do Client Secret.
 
 ## Atualizações
@@ -231,7 +231,7 @@ error-url-invalid = URL inválida: { $url }
 error-url-scheme = A URL deve começar com http:// ou https://
 error-no-connection = sem conexão com { $url }
 error-ws-url = não foi possível montar a URL do WebSocket
-error-server-not-found = Servidor "{ $name }" não encontrado.
+error-server-not-found = Servidor “{ $name }” não encontrado.
 error-name-empty = O nome do servidor não pode ser vazio.
 error-name-invalid = Nome de servidor inválido: { $name }
 error-config-dir = não foi possível descobrir o diretório de configuração
@@ -242,8 +242,8 @@ error-runtime = não foi possível iniciar o runtime
 
 ## Rodada 2 da crítica
 
-tab-ended-killed = a sessão "{ $session }" foi encerrada no servidor
-tab-ended-detached = "{ $session }" foi desanexada (por outro cliente ou pelo prefixo do tmux); a sessão continua no servidor
+tab-ended-killed = a sessão “{ $session }” foi encerrada no servidor
+tab-ended-detached = “{ $session }” foi desanexada (por outro cliente ou pelo prefixo do tmux); a sessão continua no servidor
 tab-closed = Aba fechada · { $session } continua rodando em { $server }
 tab-reconnected = { $label } reconectada; nada foi perdido.
 tab-typing-paused = O que você digitar agora não chega ao servidor.
@@ -263,6 +263,11 @@ help-key-send = Enviar um comando ao painel
 help-key-rail = Ir para a lista de servidores (Tab percorre, Enter abre)
 
 button-reopen = Reabrir
-field-session-name = Nome (opcional; sem nome, vira "{ $name }")
+field-session-name = Nome (opcional; sem nome, vira “{ $name }”)
 save-http-needs-ack = Marque a confirmação acima para salvar uma conexão sem HTTPS.
 server-reconnecting-retry = Reconectando · nova tentativa em { $secs } s
+
+link-exposed-short = Sem HTTPS
+help-group-sessions = Sessões e abas
+help-group-panes = Painéis e janelas
+help-group-view = Texto e ajuda

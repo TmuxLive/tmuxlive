@@ -21,6 +21,13 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  # chamado pela Release automática depois de cada merge na main, com a tag
+  # que ela acabou de criar (tags criadas pelo GITHUB_TOKEN não disparam o push)
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -44,17 +51,20 @@ jobs:
       has_aur: ${{ steps.m.outputs.has_aur }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
       - id: m
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            tag="$GITHUB_REF_NAME"
+          if [[ -n "${INPUT_TAG:-}" || "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
             if [[ "${tag#v}" != "$version" ]]; then
               echo "::error::a tag $tag não bate com a versão $version do Cargo.toml"
               exit 1
@@ -110,6 +120,8 @@ jobs:
       TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -217,6 +229,8 @@ jobs:
       TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -302,6 +316,7 @@ jobs:
           fi
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           path: src
           sparse-checkout: keys
       - name: Conferir assinatura com a chave do repositório
@@ -344,6 +359,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
       - uses: actions/download-artifact@v8
         with:
           pattern: pkg-*
@@ -387,6 +404,8 @@ jobs:
         pkg: [tmuxlive-bin, tmuxlive-server-bin]
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
       - uses: actions/download-artifact@v8
         with:
           pattern: pkg-*-linux-*

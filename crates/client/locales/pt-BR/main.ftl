@@ -314,3 +314,37 @@ copilot-risk-needs-confirmation = Precisa de confirmação
 copilot-risk-destructive = Destrutivo — confira antes de aprovar
 copilot-approve-send = Aprovar e enviar
 copilot-dismiss = Descartar
+
+## Watchdog
+
+watchdog-title = Alertas do watchdog
+watchdog-toggle = Alertas
+watchdog-toggle-count = Alertas ({ $n })
+watchdog-toggle-tooltip = Ver alertas do watchdog
+watchdog-status = { $n ->
+        [one] 1 alerta
+       *[other] { $n } alertas
+    }
+watchdog-checking = Verificando os terminais abertos…
+watchdog-check-now = Verificar agora
+watchdog-capture-failed = Não foi possível capturar nenhum painel; o watchdog tentará de novo.
+watchdog-empty = Nenhum alerta. O watchdog observa os terminais abertos em busca de erros comuns e os mostra aqui.
+watchdog-occurrences = { $n ->
+        [one] 1 ocorrência
+       *[other] { $n } ocorrências
+    }
+watchdog-first-seen = Visto pela primeira vez { $when }
+watchdog-last-seen = Visto pela última vez { $when }
+watchdog-ago-now = agora mesmo
+watchdog-ago-mins = { $n ->
+        [one] há 1 min
+       *[other] há { $n } min
+    }
+watchdog-ago-hours = { $n ->
+        [one] há 1 h
+       *[other] há { $n } h
+    }
+watchdog-open = Abrir sessão
+watchdog-dismiss = Dispensar
+watchdog-clear-all = Limpar tudo
+watchdog-session-gone = A sessão “{ $session }” em { $server } não está mais aberta.

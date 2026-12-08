@@ -314,3 +314,37 @@ copilot-risk-needs-confirmation = Needs confirmation
 copilot-risk-destructive = Destructive — check it before approving
 copilot-approve-send = Approve and send
 copilot-dismiss = Dismiss
+
+## Watchdog
+
+watchdog-title = Watchdog alerts
+watchdog-toggle = Alerts
+watchdog-toggle-count = Alerts ({ $n })
+watchdog-toggle-tooltip = Show watchdog alerts
+watchdog-status = { $n ->
+        [one] 1 alert
+       *[other] { $n } alerts
+    }
+watchdog-checking = Checking the open terminals…
+watchdog-check-now = Check now
+watchdog-capture-failed = Could not capture any pane; the watchdog will retry.
+watchdog-empty = No alerts. The watchdog watches the open terminals for common errors and reports them here.
+watchdog-occurrences = { $n ->
+        [one] 1 occurrence
+       *[other] { $n } occurrences
+    }
+watchdog-first-seen = First seen { $when }
+watchdog-last-seen = Last seen { $when }
+watchdog-ago-now = just now
+watchdog-ago-mins = { $n ->
+        [one] 1 min ago
+       *[other] { $n } min ago
+    }
+watchdog-ago-hours = { $n ->
+        [one] 1 h ago
+       *[other] { $n } h ago
+    }
+watchdog-open = Open session
+watchdog-dismiss = Dismiss
+watchdog-clear-all = Clear all
+watchdog-session-gone = Session “{ $session }” on { $server } is no longer open.

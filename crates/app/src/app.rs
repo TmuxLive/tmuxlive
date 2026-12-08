@@ -8,12 +8,15 @@ use std::{
     collections::HashSet,
     future::Future,
     sync::{Arc, mpsc},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::Result;
 use eframe::egui::{self, FontId, Key, Modifiers, RichText};
-use tmuxlive_ai::{AiConfig, CopilotService, LocalStubProvider, PromptContext, ProviderKind, Risk, SuggestedCommand};
+use tmuxlive_ai::{
+    AiConfig, Alert, CopilotService, LocalStubProvider, PromptContext, ProviderKind, Risk, SuggestedCommand, WatchRule,
+    Watchdog,
+};
 use tmuxlive_client::{
     api::Client,
     config::{self, Config, Server},
@@ -45,6 +48,14 @@ const FILTER_FROM: usize = 6;
 const INSTALL_CMD: &str = "curl -fsSL https://tmuxlive.github.io/tmuxlive/install.sh | sh -s -- server";
 const TOKEN_CMD: &str = "cat ~/.config/tmuxlive/token";
 const DOCS_URL: &str = "https://github.com/TmuxLive/tmuxlive#readme";
+/// Watchdog: seconds between sweeps of the open tabs' active panes.
+const WATCHDOG_INTERVAL: Duration = Duration::from_secs(60);
+/// Watchdog: do not re-alert the same error within this long.
+const WATCHDOG_DEDUPE_SECS: u64 = 3_600;
+/// Watchdog: capture lines per pane in a sweep.
+const WATCHDOG_CAPTURE_LINES: u32 = 100;
+/// Watchdog: panes observed per sweep (one per open tab).
+const WATCHDOG_MAX_PANES: usize = 20;
 
 enum Conn {
     Connecting,
@@ -140,6 +151,15 @@ enum Msg {
     CopilotSuggest {
         result: Result<SuggestedCommand, String>,
     },
+    /// Watchdog sweep finished: the watchdog (with its updated events)
+    /// comes back with the alerts raised by this sweep.
+    WatchdogChecked {
+        watchdog: Watchdog,
+        alerts: Vec<Alert>,
+        /// Panes captured / captures that failed.
+        captured: usize,
+        failed: usize,
+    },
     Live(LiveEvent),
 }
 
@@ -207,6 +227,8 @@ enum Dialog {
         redact: bool,
         max_capture: String,
     },
+    /// Watchdog alerts list (the alerts live in the app, not in the dialog).
+    Watchdog,
 }
 
 struct Notice {
@@ -216,6 +238,21 @@ struct Notice {
     at: Instant,
     /// Closed tab that can be reopened from the notice itself.
     reopen: Option<(String, u32)>,
+}
+
+/// One watchdog alert shown in the alerts dialog. The watchdog itself
+/// groups occurrences; this is the row the user sees, newest first.
+#[derive(Clone)]
+struct WatchAlert {
+    rule: String,
+    server: String,
+    session: String,
+    /// The (redacted) matching line.
+    line: String,
+    occurrences: u32,
+    /// Unix seconds of the first / last occurrence.
+    first_seen: u64,
+    last_seen: u64,
 }
 
 pub struct DesktopApp {
@@ -249,6 +286,19 @@ pub struct DesktopApp {
     ai_panel_open: bool,
     /// Last copilot error, shown in the panel.
     ai_error: Option<String>,
+    /// Watchdog: background error monitoring. `None` while AI is off
+    /// or before the first sweep.
+    watchdog: Option<Watchdog>,
+    /// Alerts the watchdog raised, newest first.
+    watchdog_alerts: Vec<WatchAlert>,
+    /// Whether a watchdog sweep is running.
+    watchdog_busy: bool,
+    /// When the next sweep may run.
+    watchdog_next: Instant,
+    /// Alerts raised since the dialog was last opened (status bar badge).
+    watchdog_unseen: usize,
+    /// Last sweep could not capture any pane.
+    watchdog_error: Option<String>,
 }
 
 impl DesktopApp {
@@ -303,6 +353,12 @@ impl DesktopApp {
             ai_panel: AiPanel::new(),
             ai_panel_open: false,
             ai_error: None,
+            watchdog: None,
+            watchdog_alerts: Vec::new(),
+            watchdog_busy: false,
+            watchdog_next: Instant::now() + Duration::from_secs(15),
+            watchdog_unseen: 0,
+            watchdog_error: None,
         };
         let list = app.cfg.servers.clone();
         for s in list {
@@ -507,6 +563,11 @@ impl DesktopApp {
         for id in ready {
             self.reconnect(id);
         }
+
+        // watchdog: observe the active pane of every open tab, at most once a minute
+        if self.cfg.ai.enabled && !self.watchdog_busy && self.watchdog_next <= Instant::now() {
+            self.watchdog_sweep();
+        }
     }
 
     // ---------- Messages ----------
@@ -613,6 +674,47 @@ impl DesktopApp {
                             self.ai_error = None;
                         }
                         Err(e) => self.ai_error = Some(e),
+                    }
+                }
+                Msg::WatchdogChecked {
+                    watchdog,
+                    alerts,
+                    captured,
+                    failed,
+                } => {
+                    self.watchdog_busy = false;
+                    self.watchdog_next = Instant::now() + WATCHDOG_INTERVAL;
+                    // AI was switched off while the sweep ran: drop the result.
+                    if self.cfg.ai.enabled {
+                        self.watchdog = Some(watchdog);
+                        self.watchdog_error = (captured == 0 && failed > 0).then(|| t!("watchdog-capture-failed"));
+                        let now = now_secs();
+                        for alert in alerts {
+                            if let Some(existing) = self.watchdog_alerts.iter_mut().find(|a| {
+                                a.rule == alert.rule_name
+                                    && a.server == alert.server
+                                    && a.session == alert.session
+                                    && a.line == alert.first_line
+                            }) {
+                                // same finding again (after the dedupe window):
+                                // update the row in place, no new badge
+                                existing.occurrences = alert.occurrences;
+                                existing.last_seen = now;
+                            } else {
+                                self.watchdog_alerts.push(WatchAlert {
+                                    rule: alert.rule_name,
+                                    server: alert.server,
+                                    session: alert.session,
+                                    line: alert.first_line,
+                                    occurrences: alert.occurrences,
+                                    first_seen: alert.since_secs,
+                                    last_seen: now,
+                                });
+                                self.watchdog_unseen += 1;
+                            }
+                        }
+                        self.watchdog_alerts
+                            .sort_by(|a, b| b.last_seen.cmp(&a.last_seen).then(b.first_seen.cmp(&a.first_seen)));
                     }
                 }
                 Msg::Live(ev) => self.on_live(ev),
@@ -1080,6 +1182,116 @@ impl DesktopApp {
                 }
             });
         }
+    }
+
+    // ---------- Watchdog ----------
+
+    /// Default rules: common failure patterns, local pattern matching
+    /// only. There is no rule editor UI: this is the fixed set the
+    /// watchdog watches for.
+    fn default_watchdog() -> Watchdog {
+        let mut watchdog = Watchdog::new(WATCHDOG_DEDUPE_SECS);
+        for (name, pattern) in [
+            ("out-of-memory", "out of memory"),
+            ("disk-full", "no space left on device"),
+            ("connection-refused", "connection refused"),
+            ("segmentation-fault", "segmentation fault"),
+            ("python-traceback", "Traceback (most recent call last)"),
+            ("service-failed", "Failed to start"),
+            ("rust-panic", "panicked at"),
+        ] {
+            watchdog.add_rule(WatchRule::new(name, pattern));
+        }
+        watchdog
+    }
+
+    /// Observe the active pane of every open tab: capture on the tokio
+    /// runtime, observe and alert in `spawn_blocking`, so the egui
+    /// thread never blocks. At most one sweep runs at a time; the
+    /// watchdog (with its events) travels with the task and comes back
+    /// in the `Msg`. Nothing is sent to any pane.
+    fn watchdog_sweep(&mut self) {
+        if !self.cfg.ai.enabled || self.watchdog_busy {
+            return;
+        }
+        let mut targets: Vec<(String, String, u32)> = Vec::new();
+        for tab in &self.tabs {
+            let Some(pane) = self
+                .view(&tab.server)
+                .and_then(|v| v.tree.iter().find(|s| s.session.id == tab.sid))
+                .and_then(TreeSession::active_pane)
+            else {
+                continue;
+            };
+            if pane.dead {
+                continue;
+            }
+            targets.push((tab.server.clone(), tab.name.clone(), pane.id));
+            if targets.len() >= WATCHDOG_MAX_PANES {
+                break;
+            }
+        }
+        if targets.is_empty() {
+            self.watchdog_next = Instant::now() + WATCHDOG_INTERVAL;
+            return;
+        }
+        let clients: Vec<(String, Client)> = self
+            .servers
+            .iter()
+            .filter(|v| v.online())
+            .filter_map(|v| v.client.clone().map(|c| (v.server.name.clone(), c)))
+            .collect();
+        let watchdog = self.watchdog.take().unwrap_or_else(Self::default_watchdog);
+        self.watchdog_busy = true;
+        self.watchdog_error = None;
+        self.spawn(async move {
+            let mut observed: Vec<(String, String, String)> = Vec::new();
+            let mut failed = 0;
+            for (server, session, pid) in targets {
+                let Some((_, client)) = clients.iter().find(|(n, _)| *n == server) else {
+                    failed += 1;
+                    continue;
+                };
+                match client.capture(pid, WATCHDOG_CAPTURE_LINES, false).await {
+                    Ok(text) => observed.push((server, session, text)),
+                    Err(_) => failed += 1,
+                }
+            }
+            let captured = observed.len();
+            // `observe`/`alerts` are synchronous scans; run them off the
+            // egui thread. A failed join (a panic inside) loses the
+            // events, so a fresh watchdog is returned instead of none.
+            let built = tokio::task::spawn_blocking(move || {
+                let mut watchdog = watchdog;
+                for (server, session, text) in &observed {
+                    watchdog.observe(server, session, text);
+                }
+                let alerts = watchdog.alerts();
+                (watchdog, alerts)
+            })
+            .await;
+            match built {
+                Ok((watchdog, alerts)) => Msg::WatchdogChecked {
+                    watchdog,
+                    alerts,
+                    captured,
+                    failed,
+                },
+                Err(_) => Msg::WatchdogChecked {
+                    watchdog: Self::default_watchdog(),
+                    alerts: Vec::new(),
+                    captured,
+                    failed,
+                },
+            }
+        });
+    }
+
+    /// Session id of a session name on a server (for jumping to an alert).
+    fn session_id(&self, server: &str, name: &str) -> Option<u32> {
+        self.view(server)
+            .and_then(|v| v.tree.iter().find(|s| s.session.name == name))
+            .map(|s| s.session.id)
     }
 
     fn quick(&mut self, server: &str, f: impl Future<Output = Result<String>> + Send + 'static) {
@@ -2265,6 +2477,9 @@ impl DesktopApp {
     fn draw_dialog(&mut self, ctx: &egui::Context) {
         let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid)).collect();
         let palette_items = palette_items(&self.servers);
+        let watchdog_alerts = self.watchdog_alerts.clone();
+        let watchdog_busy = self.watchdog_busy;
+        let watchdog_error = self.watchdog_error.clone();
         let Some(dialog) = &mut self.dialog else { return };
         let enter = ctx.input(|i| i.key_pressed(Key::Enter));
         let esc = ctx.input(|i| i.key_pressed(Key::Escape));
@@ -2275,6 +2490,10 @@ impl DesktopApp {
         let mut save_anyway = false;
         let mut ai_save = false;
         let mut open_pick: Option<(String, u32)> = None;
+        let mut watchdog_open: Option<(String, String)> = None;
+        let mut watchdog_dismiss: Option<usize> = None;
+        let mut watchdog_clear = false;
+        let mut watchdog_check_now = false;
 
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22));
         egui::Modal::new(egui::Id::unique("tmuxlive-dialog"))
@@ -2606,6 +2825,78 @@ impl DesktopApp {
                             }
                         });
                     }
+                    Dialog::Watchdog => {
+                        ui.heading(t!("watchdog-title"));
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if watchdog_busy {
+                                ui.spinner();
+                                ui.label(RichText::new(t!("watchdog-checking")).small().color(FAINT));
+                            } else if let Some(e) = &watchdog_error {
+                                ui.label(RichText::new(e).small().color(theme::DOWN));
+                            } else if !watchdog_alerts.is_empty() {
+                                ui.label(
+                                    RichText::new(t!("watchdog-status", n = watchdog_alerts.len()))
+                                        .small()
+                                        .color(MUTED),
+                                );
+                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui
+                                    .add_enabled(!watchdog_busy, egui::Button::new(t!("watchdog-check-now")))
+                                    .clicked()
+                                {
+                                    watchdog_check_now = true;
+                                }
+                            });
+                        });
+                        ui.add_space(6.0);
+                        if watchdog_alerts.is_empty() {
+                            ui.label(RichText::new(t!("watchdog-empty")).color(MUTED));
+                        }
+                        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                            for (i, alert) in watchdog_alerts.iter().enumerate() {
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(&alert.rule).strong().color(theme::DOWN));
+                                    ui.label(
+                                        RichText::new(format!("{} · {}", alert.server, alert.session)).color(MUTED),
+                                    );
+                                });
+                                ui.label(RichText::new(&alert.line).monospace().color(TEXT));
+                                ui.label(
+                                    RichText::new(format!(
+                                        "{} · {} · {}",
+                                        t!("watchdog-occurrences", n = alert.occurrences),
+                                        t!("watchdog-first-seen", when = ago_label(alert.first_seen)),
+                                        t!("watchdog-last-seen", when = ago_label(alert.last_seen)),
+                                    ))
+                                    .small()
+                                    .color(FAINT),
+                                );
+                                ui.horizontal(|ui| {
+                                    if theme::primary_button(ui, true, t!("watchdog-open")).clicked() {
+                                        watchdog_open = Some((alert.server.clone(), alert.session.clone()));
+                                    }
+                                    if ui.button(t!("watchdog-dismiss")).clicked() {
+                                        watchdog_dismiss = Some(i);
+                                    }
+                                });
+                                if i + 1 < watchdog_alerts.len() {
+                                    ui.add_space(4.0);
+                                    ui.separator();
+                                }
+                            }
+                        });
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if !watchdog_alerts.is_empty() && ui.button(t!("watchdog-clear-all")).clicked() {
+                                watchdog_clear = true;
+                            }
+                            if ui.button(t!("dismiss")).clicked() || esc {
+                                close = true;
+                            }
+                        });
+                    }
                 }
             });
 
@@ -2642,11 +2933,34 @@ impl DesktopApp {
                     redact,
                     max_capture_chars: max_capture.clamp(100, 64_000),
                 };
+                if !enabled {
+                    // AI off: nothing AI runs, and stale alerts go away
+                    // (a sweep in flight drops its result in `drain`).
+                    self.watchdog = None;
+                    self.watchdog_alerts.clear();
+                    self.watchdog_unseen = 0;
+                    self.watchdog_error = None;
+                }
                 if self.save_config() {
                     self.ok(t!("ai-saved"));
                 }
             }
             self.focus_terminal = true;
+        } else if let Some(i) = watchdog_dismiss {
+            self.watchdog_alerts.remove(i);
+        } else if watchdog_clear {
+            self.watchdog_alerts.clear();
+            self.watchdog_unseen = 0;
+        } else if watchdog_check_now {
+            self.watchdog_next = Instant::now();
+        } else if let Some((server, session)) = watchdog_open {
+            match self.session_id(&server, &session) {
+                Some(sid) => {
+                    self.dialog = None;
+                    self.open(&server, sid, None, None);
+                }
+                None => self.fail(t!("watchdog-session-gone", session = &session, server = &server), None),
+            }
         } else if let Some((srv, sid)) = open_pick {
             self.dialog = None;
             self.open(&srv, sid, None, None);
@@ -2894,6 +3208,24 @@ impl DesktopApp {
                 {
                     self.ai_panel_open = !self.ai_panel_open;
                 }
+                let watchdog_label = if self.watchdog_alerts.is_empty() {
+                    t!("watchdog-toggle")
+                } else {
+                    t!("watchdog-toggle-count", n = self.watchdog_alerts.len())
+                };
+                let watchdog_label = if self.watchdog_unseen > 0 {
+                    RichText::new(watchdog_label).color(theme::DOWN)
+                } else {
+                    RichText::new(watchdog_label)
+                };
+                if ui
+                    .add_enabled(self.cfg.ai.enabled, egui::Button::new(watchdog_label))
+                    .on_hover_text(t!("watchdog-toggle-tooltip"))
+                    .clicked()
+                {
+                    self.dialog = Some(Dialog::Watchdog);
+                    self.watchdog_unseen = 0;
+                }
                 self.language_picker(ui);
                 ui.separator();
                 let size = egui::vec2(32.0, 24.0);
@@ -2998,6 +3330,26 @@ fn short_lang(l: Lang) -> &'static str {
     match l {
         Lang::PtBr => "Português",
         Lang::En => "English",
+    }
+}
+
+/// Unix seconds now (watchdog alert timestamps).
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Relative time for an alert timestamp ("5 min ago").
+fn ago_label(secs: u64) -> String {
+    let elapsed = now_secs().saturating_sub(secs);
+    if elapsed < 60 {
+        t!("watchdog-ago-now")
+    } else if elapsed < 3_600 {
+        t!("watchdog-ago-mins", n = elapsed / 60)
+    } else {
+        t!("watchdog-ago-hours", n = elapsed / 3_600)
     }
 }
 

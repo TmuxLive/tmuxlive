@@ -274,3 +274,25 @@ help-group-view = Texto e ajuda
 menu-go-tab = Ir para a aba
 error-detail-toggle = Clique para ver a mensagem técnica
 error-technical = Mensagem técnica: { $detail }
+
+## IA
+
+ai-button = IA
+ai-button-on = IA · ativada
+ai-button-tooltip = Configurações de IA
+ai-settings-title = Configurações de IA
+ai-settings-intro = A IA roda no app, nunca no servidor, e vem desligada por padrão. O provedor local funciona offline e não envia nada para lugar nenhum.
+ai-enable = Ativar IA
+ai-provider = Provedor
+ai-provider-local = Local (offline)
+ai-provider-external = Provedor externo
+ai-endpoint = URL do endpoint
+ai-endpoint-hint = A URL do endpoint do provedor, ex.: https://example.com/v1
+ai-model = Modelo (opcional)
+ai-model-hint = Nome do modelo para o provedor externo
+ai-redact = Redigir com rigor (esconder também texto que não parece segredo)
+ai-redact-help = Segredos são sempre redigidos antes de chegarem ao provedor, mesmo com isto desligado.
+ai-max-capture = Máximo de caracteres da captura
+ai-max-capture-hint = Quanto da saída do terminal vai para o provedor, no máximo
+ai-saved = Configurações de IA salvas
+button-save = Salvar

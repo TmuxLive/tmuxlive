@@ -6,6 +6,7 @@
 // on Windows, do not open a console window along with the app
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod ai_panel;
 mod app;
 mod fonts;
 mod term;

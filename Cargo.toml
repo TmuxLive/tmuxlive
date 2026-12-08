@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/proto", "crates/update", "crates/server", "crates/client", "crates/app"]
+members = ["crates/proto", "crates/update", "crates/server", "crates/client", "crates/app", "crates/ai"]
 
 [workspace.package]
 version = "0.5.2"
@@ -10,6 +10,7 @@ license = "MIT"
 [workspace.dependencies]
 tmuxlive-proto = { path = "crates/proto" }
 tmuxlive-update = { path = "crates/update" }
+tmuxlive-ai = { path = "crates/ai" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }

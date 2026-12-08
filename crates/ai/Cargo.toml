@@ -1,0 +1,11 @@
+[package]
+name = "tmuxlive-ai"
+description = "AI foundation for TmuxLive: provider trait, opt-in config, privacy redaction and approval model. Runs in the app, never in the server."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true

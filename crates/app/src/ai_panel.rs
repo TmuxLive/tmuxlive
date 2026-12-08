@@ -2,22 +2,14 @@
 //!
 //! This is deliberately UI-toolkit free: it holds the question, the
 //! answer and the proposed command, and the approval state. The app's
-//! `egui` code renders it and, only after the user presses the approve
-//! button, sends the approved command with `Client::send_keys`
+//! `egui` code renders it next to the active terminal tab
+//! (`DesktopApp::draw_ai_panel`) and, only after the user presses the
+//! approve button, sends the approved command with `Client::send_keys`
 //! (`POST /api/panes/{id}/keys`).
-//!
-//! Wiring (not done in this PR, so the app crate is untouched until the
-//! panel is rendered): add `mod ai_panel;` to `crates/app/src/main.rs`,
-//! add `tmuxlive-ai` to `crates/app/Cargo.toml`, and render an
-//! `AiPanel` next to the active terminal tab.
 
 use tmuxlive_ai::Approval;
 
 /// State of the copilot panel for one terminal tab.
-///
-/// Not rendered by the app UI yet, so the struct is currently unused;
-/// the `allow` goes away once `app.rs` renders it.
-#[allow(dead_code)]
 #[derive(Debug, Default)]
 pub struct AiPanel {
     /// The user's question, or the goal for a suggested command.
@@ -30,7 +22,6 @@ pub struct AiPanel {
     pub busy: bool,
 }
 
-#[allow(dead_code)]
 impl AiPanel {
     pub fn new() -> Self {
         Self::default()
@@ -68,5 +59,33 @@ impl AiPanel {
             .as_ref()
             .filter(|p| p.is_approved())
             .and_then(|p| p.command.as_deref())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tmuxlive_ai::Risk;
+
+    #[test]
+    fn approve_gates_the_command() {
+        let mut panel = AiPanel::new();
+        panel.set_answer(
+            "Try listing the files.",
+            Some(Approval::new("Run `ls -la` in the terminal", Risk::NeedsConfirmation).with_command("ls -la")),
+        );
+        assert_eq!(panel.approved_command(), None);
+        assert!(panel.approve_proposed());
+        assert_eq!(panel.approved_command(), Some("ls -la"));
+    }
+
+    #[test]
+    fn ask_clears_the_previous_answer() {
+        let mut panel = AiPanel::new();
+        panel.set_answer("old", None);
+        panel.ask("what happened?");
+        assert_eq!(panel.question, "what happened?");
+        assert!(panel.answer.is_none());
+        assert!(panel.busy);
     }
 }

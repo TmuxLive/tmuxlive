@@ -4354,12 +4354,13 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tmuxlive"
-version = "0.5.2"
+version = "0.5.4"
 dependencies = [
  "anyhow",
  "arboard",
  "crossterm",
  "eframe",
+ "tmuxlive-ai",
  "tmuxlive-client",
  "tmuxlive-proto",
  "tokio",
@@ -4368,7 +4369,7 @@ dependencies = [
 
 [[package]]
 name = "tmuxlive-ai"
-version = "0.5.2"
+version = "0.5.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -4376,7 +4377,7 @@ dependencies = [
 
 [[package]]
 name = "tmuxlive-client"
-version = "0.5.2"
+version = "0.5.4"
 dependencies = [
  "anyhow",
  "crossterm",
@@ -4398,7 +4399,7 @@ dependencies = [
 
 [[package]]
 name = "tmuxlive-proto"
-version = "0.5.2"
+version = "0.5.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -4406,7 +4407,7 @@ dependencies = [
 
 [[package]]
 name = "tmuxlive-server"
-version = "0.5.2"
+version = "0.5.4"
 dependencies = [
  "anyhow",
  "axum",
@@ -4425,7 +4426,7 @@ dependencies = [
 
 [[package]]
 name = "tmuxlive-update"
-version = "0.5.2"
+version = "0.5.4"
 dependencies = [
  "anyhow",
  "base64 0.23.1",

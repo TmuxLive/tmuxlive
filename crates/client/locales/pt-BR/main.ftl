@@ -296,3 +296,21 @@ ai-max-capture = Máximo de caracteres da captura
 ai-max-capture-hint = Quanto da saída do terminal vai para o provedor, no máximo
 ai-saved = Configurações de IA salvas
 button-save = Salvar
+
+## Copiloto
+
+copilot-title = Copiloto
+copilot-toggle = Copiloto
+copilot-toggle-tooltip = Mostrar ou esconder o painel do copiloto
+copilot-question-hint = Pergunte sobre este terminal, ou um objetivo para um comando…
+copilot-explain = Explicar
+copilot-suggest = Sugerir um comando
+copilot-busy = Pensando…
+copilot-need-goal = Digite um objetivo primeiro, ex.: “rodar os testes que falharam”.
+copilot-external-unimplemented = O provedor externo ainda não foi implementado; volte o provedor para Local nas configurações de IA.
+copilot-proposed = Comando proposto
+copilot-risk-safe = Seguro
+copilot-risk-needs-confirmation = Precisa de confirmação
+copilot-risk-destructive = Destrutivo — confira antes de aprovar
+copilot-approve-send = Aprovar e enviar
+copilot-dismiss = Descartar

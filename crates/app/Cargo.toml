@@ -10,6 +10,7 @@ name = "tmuxlive"
 path = "src/main.rs"
 
 [dependencies]
+tmuxlive-ai.workspace = true
 tmuxlive-client = { path = "../client" }
 tmuxlive-proto.workspace = true
 anyhow.workspace = true

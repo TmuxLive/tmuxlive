@@ -7,6 +7,7 @@
 
 pub mod approval;
 pub mod config;
+pub mod copilot;
 pub mod diagnosis;
 pub mod privacy;
 pub mod prompt;
@@ -14,6 +15,7 @@ pub mod provider;
 
 pub use approval::{Approval, Risk};
 pub use config::{AiConfig, ProviderKind};
+pub use copilot::{CopilotService, SuggestedCommand, extract_command};
 pub use diagnosis::{Diagnosis, DiagnosisKind, DiagnosisService, SessionSummary, diagnose_capture, summarize_capture};
 pub use privacy::redact;
 pub use prompt::{PromptContext, build_prompt};

@@ -19,7 +19,7 @@ pub enum ProviderKind {
 
 /// AI configuration, stored with the rest of the app configuration.
 /// `enabled == false` (the default) means no provider is ever called.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AiConfig {
     /// Master switch. Off by default.
     #[serde(default)]
@@ -60,6 +60,13 @@ impl Default for AiConfig {
 }
 
 impl AiConfig {
+    /// `true` when this is the default configuration (AI disabled).
+    /// Used to keep `client.toml` free of an `[ai]` section until the
+    /// user changes an AI setting.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
     /// `true` only when AI is enabled and a provider is configured.
     pub fn usable(&self) -> bool {
         self.enabled

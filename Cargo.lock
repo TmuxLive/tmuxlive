@@ -4389,6 +4389,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sys-locale",
+ "tmuxlive-ai",
  "tmuxlive-proto",
  "tmuxlive-update",
  "tokio",

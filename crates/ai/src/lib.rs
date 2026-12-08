@@ -13,6 +13,7 @@ pub mod privacy;
 pub mod prompt;
 pub mod provider;
 pub mod search;
+pub mod setup;
 pub mod watchdog;
 
 pub use approval::{Approval, Risk};
@@ -23,4 +24,5 @@ pub use privacy::redact;
 pub use prompt::{PromptContext, build_prompt};
 pub use provider::{AiError, AiProvider, LocalStubProvider};
 pub use search::{Embedder, KeywordEmbedder, SearchIndex, SearchResult, SessionSnapshot, tokenize};
+pub use setup::{SetupCause, SetupDiagnosis, diagnose_setup_error};
 pub use watchdog::{Alert, WatchEvent, WatchRule, Watchdog};

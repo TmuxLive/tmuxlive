@@ -7,13 +7,13 @@
 use std::{
     collections::HashSet,
     future::Future,
-    sync::mpsc,
+    sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
 
 use anyhow::Result;
 use eframe::egui::{self, FontId, Key, Modifiers, RichText};
-use tmuxlive_ai::{AiConfig, ProviderKind};
+use tmuxlive_ai::{AiConfig, CopilotService, LocalStubProvider, PromptContext, ProviderKind, Risk, SuggestedCommand};
 use tmuxlive_client::{
     api::Client,
     config::{self, Config, Server},
@@ -25,6 +25,7 @@ use tmuxlive_client::{
 use tmuxlive_proto::{Keys, NewSession, NewWindow, Split, TreeSession};
 
 use crate::{
+    ai_panel::AiPanel,
     term::{self, Selection},
     theme::{self, FAINT, Icon, Link, MUTED, TEXT},
 };
@@ -131,7 +132,21 @@ enum Msg {
         manual: bool,
         result: Result<Option<String>, Explained>,
     },
+    /// Copilot answer for the active pane.
+    CopilotExplain {
+        result: Result<String, String>,
+    },
+    /// Copilot suggestion for the active pane.
+    CopilotSuggest {
+        result: Result<SuggestedCommand, String>,
+    },
     Live(LiveEvent),
+}
+
+/// What a copilot request returned, before it becomes a `Msg`.
+enum CopilotOutcome {
+    Explain(String),
+    Suggest(SuggestedCommand),
 }
 
 #[derive(Clone)]
@@ -228,6 +243,12 @@ pub struct DesktopApp {
     warned_old_server: HashSet<String>,
     /// Request to move keyboard focus to the rail (Ctrl+Shift+E).
     focus_rail: bool,
+    /// Copilot panel state (rendered next to the active terminal tab).
+    ai_panel: AiPanel,
+    /// Whether the copilot panel is shown.
+    ai_panel_open: bool,
+    /// Last copilot error, shown in the panel.
+    ai_error: Option<String>,
 }
 
 impl DesktopApp {
@@ -279,6 +300,9 @@ impl DesktopApp {
             filter: String::new(),
             warned_old_server: HashSet::new(),
             focus_rail: false,
+            ai_panel: AiPanel::new(),
+            ai_panel_open: false,
+            ai_error: None,
         };
         let list = app.cfg.servers.clone();
         for s in list {
@@ -568,6 +592,27 @@ impl DesktopApp {
                         Ok(Some(m)) => self.update_notice = Some(m),
                         Ok(None) => {}
                         Err(e) => self.fail_explained(&t!("update-check-label"), &e),
+                    }
+                }
+                Msg::CopilotExplain { result } => {
+                    self.ai_panel.busy = false;
+                    match result {
+                        Ok(answer) => {
+                            self.ai_panel.set_answer(answer, None);
+                            self.ai_error = None;
+                        }
+                        Err(e) => self.ai_error = Some(e),
+                    }
+                }
+                Msg::CopilotSuggest { result } => {
+                    self.ai_panel.busy = false;
+                    match result {
+                        Ok(suggested) => {
+                            self.ai_panel
+                                .set_answer(suggested.explanation.clone(), Some(suggested.approval.clone()));
+                            self.ai_error = None;
+                        }
+                        Err(e) => self.ai_error = Some(e),
                     }
                 }
                 Msg::Live(ev) => self.on_live(ev),
@@ -888,6 +933,153 @@ impl DesktopApp {
                 open,
             }
         });
+    }
+
+    // ---------- Copilot ----------
+
+    /// Ask the copilot about the active pane: explain the capture, or
+    /// suggest one command for the goal in the panel. The capture runs
+    /// on the tokio runtime and the (synchronous) provider call runs in
+    /// `spawn_blocking`, so the egui thread never blocks; the answer
+    /// comes back as a `Msg`. Nothing is sent to the pane here.
+    fn ask_copilot(&mut self, suggest: bool) {
+        if !self.cfg.ai.enabled {
+            return;
+        }
+        let Some((server, _sid, pid, pane_command)) = self.active_pane_target() else {
+            return;
+        };
+        let Some(client) = self.client(&server) else {
+            return;
+        };
+        let question = self.ai_panel.question.clone();
+        if suggest && question.trim().is_empty() {
+            self.ai_error = Some(t!("copilot-need-goal"));
+            return;
+        }
+        // `tmuxlive-ai` has no external provider implementation yet; the
+        // endpoint stored in the settings is kept for when one exists.
+        if matches!(self.cfg.ai.provider, ProviderKind::External { .. }) {
+            self.ai_error = Some(t!("copilot-external-unimplemented"));
+            return;
+        }
+        let session = self.active_tab().map(|t| t.name.clone()).unwrap_or_default();
+        let config = self.cfg.ai.clone();
+        self.ai_panel.ask(&question);
+        self.ai_error = None;
+        self.spawn(async move {
+            let context = PromptContext {
+                server: Some(server),
+                session: Some(session),
+                pane_command: Some(pane_command),
+            };
+            let result = match client.capture(pid, 200, false).await {
+                Ok(capture) => {
+                    let svc = CopilotService::new(config, Arc::new(LocalStubProvider));
+                    match tokio::task::spawn_blocking(move || {
+                        if suggest {
+                            svc.suggest_command(&context, &capture, &question)
+                                .map(CopilotOutcome::Suggest)
+                        } else {
+                            svc.explain_capture(&context, &capture).map(CopilotOutcome::Explain)
+                        }
+                    })
+                    .await
+                    {
+                        Ok(Ok(CopilotOutcome::Explain(answer))) => Ok(Msg::CopilotExplain { result: Ok(answer) }),
+                        Ok(Ok(CopilotOutcome::Suggest(suggested))) => Ok(Msg::CopilotSuggest { result: Ok(suggested) }),
+                        Ok(Err(e)) => Err(format!("{e}")),
+                        Err(e) => Err(format!("{e}")),
+                    }
+                }
+                Err(e) => Err(format!("{e:#}")),
+            };
+            match result {
+                Ok(msg) => msg,
+                Err(e) => {
+                    if suggest {
+                        Msg::CopilotSuggest { result: Err(e) }
+                    } else {
+                        Msg::CopilotExplain { result: Err(e) }
+                    }
+                }
+            }
+        });
+    }
+
+    /// The copilot panel, rendered in the right rail next to the terminal.
+    fn draw_ai_panel(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading(t!("copilot-title"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if theme::icon_button(ui, Icon::Close, t!("tab-close-tooltip")).clicked() {
+                    self.ai_panel_open = false;
+                }
+            });
+        });
+        ui.add_space(6.0);
+        ui.label(RichText::new(t!("copilot-question-hint")).small().color(MUTED));
+        ui.add(
+            egui::TextEdit::singleline(&mut self.ai_panel.question)
+                .hint_text(t!("copilot-question-hint"))
+                .desired_width(f32::INFINITY),
+        );
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let busy = self.ai_panel.busy;
+            if theme::primary_button(ui, !busy, t!("copilot-explain")).clicked() {
+                self.ask_copilot(false);
+            }
+            if ui
+                .add_enabled(!busy, egui::Button::new(t!("copilot-suggest")))
+                .clicked()
+            {
+                self.ask_copilot(true);
+            }
+            if busy {
+                ui.spinner();
+                ui.label(RichText::new(t!("copilot-busy")).small().color(FAINT));
+            }
+        });
+        if let Some(e) = &self.ai_error {
+            ui.add_space(6.0);
+            ui.label(RichText::new(e).small().color(theme::DOWN));
+        }
+        if let Some(answer) = self.ai_panel.answer.clone() {
+            ui.add_space(8.0);
+            ui.separator();
+            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                ui.label(RichText::new(answer).color(TEXT));
+            });
+        }
+        if let Some(proposed) = self.ai_panel.proposed.clone() {
+            ui.add_space(8.0);
+            ui.separator();
+            ui.label(RichText::new(t!("copilot-proposed")).strong());
+            if let Some(command) = &proposed.command {
+                code_line(ui, command);
+            }
+            let (risk_text, risk_color) = match proposed.risk {
+                Risk::Safe => (t!("copilot-risk-safe"), theme::LINK),
+                Risk::NeedsConfirmation => (t!("copilot-risk-needs-confirmation"), theme::EXPOSED),
+                Risk::Destructive => (t!("copilot-risk-destructive"), theme::DOWN),
+            };
+            ui.label(RichText::new(risk_text).small().color(risk_color));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if theme::primary_button(ui, true, t!("copilot-approve-send")).clicked()
+                    && self.ai_panel.approve_proposed()
+                    && let Some(command) = self.ai_panel.approved_command().map(str::to_string)
+                    && let Some((server, _sid, pid, _cmd)) = self.active_pane_target()
+                {
+                    self.run_action(&server, Action::SendCommand(pid), command);
+                    self.ai_panel.proposed = None;
+                }
+                if ui.button(t!("copilot-dismiss")).clicked() {
+                    self.ai_panel.proposed = None;
+                }
+            });
+        }
     }
 
     fn quick(&mut self, server: &str, f: impl Future<Output = Result<String>> + Send + 'static) {
@@ -2695,6 +2887,13 @@ impl DesktopApp {
                 if ui.button(ai_label).on_hover_text(t!("ai-button-tooltip")).clicked() {
                     self.dialog = Some(ai_settings_dialog(&self.cfg.ai));
                 }
+                if ui
+                    .add_enabled(self.cfg.ai.enabled, egui::Button::new(t!("copilot-toggle")))
+                    .on_hover_text(t!("copilot-toggle-tooltip"))
+                    .clicked()
+                {
+                    self.ai_panel_open = !self.ai_panel_open;
+                }
                 self.language_picker(ui);
                 ui.separator();
                 let size = egui::vec2(32.0, 24.0);
@@ -2995,6 +3194,19 @@ impl eframe::App for DesktopApp {
                     self.focus_terminal = true;
                 }
             });
+        // side panels go before the central panel, or they get no space
+        if self.cfg.ai.enabled && self.ai_panel_open && self.active.is_some() {
+            egui::Panel::right("ai-copilot")
+                .resizable(true)
+                .default_size(360.0)
+                .min_size(240.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(theme::RAIL)
+                        .inner_margin(egui::Margin::symmetric(10, 4)),
+                )
+                .show(ui, |ui| self.draw_ai_panel(ui));
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(term::BG).inner_margin(egui::Margin::same(4)))
             .show(ui, |ui| self.draw_central(ui));

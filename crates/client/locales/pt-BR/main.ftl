@@ -334,3 +334,19 @@ diagnosis-kind-service-failed = Falha ao iniciar o serviço
 diagnosis-kind-port-in-use = Porta já em uso
 diagnosis-kind-cert-expired = Certificado expirado
 diagnosis-kind-generic = Erro na saída
+## Busca semântica
+
+search-toggle = Buscar
+search-toggle-tooltip = Buscar nas capturas dos painéis de todos os servidores e sessões
+search-title = Buscar nos painéis
+search-hint = O que você procura? ex.: “testes falhando”
+search-indexing = Indexando painéis…
+search-indexed = { $n } { $n ->
+        [one] painel indexado
+       *[other] painéis indexados
+    }
+search-reindex = Reindexar
+search-empty-query = Digite acima para buscar nas capturas indexadas.
+search-no-results = Nenhum painel corresponde a essa busca.
+search-footer = ↑↓ escolher · Enter abrir · Esc fechar
+help-key-search = Buscar nas capturas dos painéis

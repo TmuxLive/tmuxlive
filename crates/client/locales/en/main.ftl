@@ -334,3 +334,19 @@ diagnosis-kind-service-failed = Service failed to start
 diagnosis-kind-port-in-use = Port already in use
 diagnosis-kind-cert-expired = Certificate expired
 diagnosis-kind-generic = Error in output
+## Semantic search
+
+search-toggle = Search
+search-toggle-tooltip = Search pane captures across servers and sessions
+search-title = Search panes
+search-hint = What are you looking for? e.g. “failing tests”
+search-indexing = Indexing panes…
+search-indexed = Indexed { $n } { $n ->
+        [one] pane
+       *[other] panes
+    }
+search-reindex = Re-index
+search-empty-query = Type above to search the indexed pane captures.
+search-no-results = No pane matches that search.
+search-footer = ↑↓ choose · Enter open · Esc close
+help-key-search = Search pane captures

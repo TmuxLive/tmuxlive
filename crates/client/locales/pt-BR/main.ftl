@@ -314,3 +314,20 @@ copilot-risk-needs-confirmation = Precisa de confirmação
 copilot-risk-destructive = Destrutivo — confira antes de aprovar
 copilot-approve-send = Aprovar e enviar
 copilot-dismiss = Descartar
+
+## Busca semântica
+
+search-toggle = Buscar
+search-toggle-tooltip = Buscar nas capturas dos painéis de todos os servidores e sessões
+search-title = Buscar nos painéis
+search-hint = O que você procura? ex.: “testes falhando”
+search-indexing = Indexando painéis…
+search-indexed = { $n } { $n ->
+        [one] painel indexado
+       *[other] painéis indexados
+    }
+search-reindex = Reindexar
+search-empty-query = Digite acima para buscar nas capturas indexadas.
+search-no-results = Nenhum painel corresponde a essa busca.
+search-footer = ↑↓ escolher · Enter abrir · Esc fechar
+help-key-search = Buscar nas capturas dos painéis

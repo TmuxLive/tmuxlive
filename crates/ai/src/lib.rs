@@ -11,6 +11,7 @@ pub mod copilot;
 pub mod privacy;
 pub mod prompt;
 pub mod provider;
+pub mod runbooks;
 pub mod search;
 
 pub use approval::{Approval, Risk};
@@ -19,4 +20,5 @@ pub use copilot::{CopilotService, SuggestedCommand, extract_command};
 pub use privacy::redact;
 pub use prompt::{PromptContext, build_prompt};
 pub use provider::{AiError, AiProvider, LocalStubProvider};
+pub use runbooks::{RecordedAction, Runbook, RunbookBuilder, RunbookStep, RunbookStore};
 pub use search::{Embedder, KeywordEmbedder, SearchIndex, SearchResult, SessionSnapshot, tokenize};

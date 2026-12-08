@@ -12,6 +12,12 @@ name: Automatic release
 # The commit and the tag are made with GITHUB_TOKEN, which does not trigger
 # other workflows: that is why the release is called here and not by the tag
 # push.
+#
+# The release waits 60 seconds after the merge before doing anything: the
+# `wait` job sleeps for 60s and `version` only runs after it. GitHub Actions
+# has no native "run N seconds after push" trigger, so an explicit sleep is
+# the way to enforce the delay. Runner start-up adds a few extra seconds, so
+# the tag/release happens at least 60s after the merge.
 
 on:
   push:
@@ -26,8 +32,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  wait:
+    name: Wait 60s after merge
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait 60 seconds
+        run: sleep 60
   version:
     name: Version and tag
+    needs: wait
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -274,3 +274,25 @@ help-group-view = Text and help
 menu-go-tab = Go to tab
 error-detail-toggle = Click to see the technical message
 error-technical = Technical message: { $detail }
+
+## AI
+
+ai-button = AI
+ai-button-on = AI · on
+ai-button-tooltip = AI settings
+ai-settings-title = AI settings
+ai-settings-intro = AI runs in the app, never on the server, and is off by default. The local provider works offline and sends nothing anywhere.
+ai-enable = Enable AI
+ai-provider = Provider
+ai-provider-local = Local (offline)
+ai-provider-external = External provider
+ai-endpoint = Endpoint URL
+ai-endpoint-hint = The provider endpoint URL, e.g. https://example.com/v1
+ai-model = Model (optional)
+ai-model-hint = Model name for the external provider
+ai-redact = Redact aggressively (also hide text that does not look like a secret)
+ai-redact-help = Secrets are always redacted before anything reaches a provider, even with this off.
+ai-max-capture = Maximum capture characters
+ai-max-capture-hint = How much terminal output is sent to the provider, at most
+ai-saved = AI settings saved
+button-save = Save

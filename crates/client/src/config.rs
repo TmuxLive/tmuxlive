@@ -23,6 +23,8 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use tmuxlive_ai::AiConfig;
+
 use crate::{
     api::{CfAccess, Client},
     t,
@@ -70,6 +72,10 @@ pub struct Config {
     /// Interface language (`pt-BR` or `en`); missing = the system's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// AI settings (opt-in, off by default); persisted under `[ai]`.
+    /// A config without `[ai]` loads with AI disabled.
+    #[serde(default, skip_serializing_if = "AiConfig::is_default")]
+    pub ai: AiConfig,
     #[serde(default, rename = "server", skip_serializing_if = "Vec::is_empty")]
     pub servers: Vec<Server>,
 }
@@ -274,6 +280,37 @@ mod tests {
         let cfg = parse("language = \"en\"\n").unwrap();
         assert_eq!(cfg.language.as_deref(), Some("en"));
         assert!(toml::to_string_pretty(&cfg).unwrap().contains("language = \"en\""));
+    }
+
+    #[test]
+    fn ai_defaults_to_disabled() {
+        // a config without [ai] loads with AI disabled, and saving it
+        // does not invent an [ai] section
+        let cfg = parse("language = \"en\"\n").unwrap();
+        assert!(!cfg.ai.enabled);
+        assert!(!cfg.ai.usable());
+        assert_eq!(cfg.ai.provider, tmuxlive_ai::ProviderKind::LocalStub);
+        assert!(!toml::to_string_pretty(&cfg).unwrap().contains("[ai]"));
+    }
+
+    #[test]
+    fn ai_settings_roundtrip() {
+        let cfg = parse(
+            "[ai]\nenabled = true\nprovider = { external = { endpoint = \"https://example.invalid/v1\" } }\nmodel = \"example-model\"\nmax_capture_chars = 100\n",
+        )
+        .unwrap();
+        assert!(cfg.ai.enabled);
+        assert_eq!(
+            cfg.ai.provider,
+            tmuxlive_ai::ProviderKind::External {
+                endpoint: "https://example.invalid/v1".into()
+            }
+        );
+        assert_eq!(cfg.ai.model.as_deref(), Some("example-model"));
+        assert_eq!(cfg.ai.max_capture_chars, 100);
+        let out = toml::to_string_pretty(&cfg).unwrap();
+        assert!(out.contains("[ai]"));
+        assert_eq!(parse(&out).unwrap().ai, cfg.ai);
     }
 
     #[test]

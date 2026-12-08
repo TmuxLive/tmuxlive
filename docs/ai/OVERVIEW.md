@@ -7,7 +7,9 @@ about AI.
 ## Principles
 
 - **Opt-in, off by default.** `AiConfig.enabled` is `false` unless the
-  user enables AI. With AI disabled, no provider is ever called.
+  user enables AI. With AI disabled, no provider is ever called. The
+  settings live in `client.toml` under `[ai]` (AI settings dialog in the
+  app's status bar); a config without `[ai]` loads with AI disabled.
 - **Local first.** The default provider is `LocalStubProvider`: a
   deterministic, offline stub with no network I/O. An external provider
   is only used when the user configures one.

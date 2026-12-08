@@ -13,6 +13,7 @@ use std::{
 
 use anyhow::Result;
 use eframe::egui::{self, FontId, Key, Modifiers, RichText};
+use tmuxlive_ai::{AiConfig, ProviderKind};
 use tmuxlive_client::{
     api::Client,
     config::{self, Config, Server},
@@ -181,6 +182,15 @@ enum Dialog {
     Palette {
         query: String,
         selected: usize,
+    },
+    /// AI settings: a working copy of `Config::ai`, saved on Save.
+    AiSettings {
+        enabled: bool,
+        external: bool,
+        endpoint: String,
+        model: String,
+        redact: bool,
+        max_capture: String,
     },
 }
 
@@ -2071,6 +2081,7 @@ impl DesktopApp {
         let mut submit = false;
         let mut test = false;
         let mut save_anyway = false;
+        let mut ai_save = false;
         let mut open_pick: Option<(String, u32)> = None;
 
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22));
@@ -2350,6 +2361,59 @@ impl DesktopApp {
                             close = true;
                         }
                     }
+                    Dialog::AiSettings {
+                        enabled,
+                        external,
+                        endpoint,
+                        model,
+                        redact,
+                        max_capture,
+                    } => {
+                        ui.heading(t!("ai-settings-title"));
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(t!("ai-settings-intro")).small().color(MUTED));
+                        ui.add_space(8.0);
+                        ui.checkbox(enabled, t!("ai-enable"));
+                        ui.add_space(8.0);
+                        ui.add_enabled_ui(*enabled, |ui| {
+                            ui.label(t!("ai-provider"));
+                            ui.horizontal(|ui| {
+                                ui.radio_value(external, false, t!("ai-provider-local"));
+                                ui.radio_value(external, true, t!("ai-provider-external"));
+                            });
+                            if *external {
+                                ui.label(t!("ai-endpoint"));
+                                ui.add(
+                                    egui::TextEdit::singleline(endpoint)
+                                        .hint_text(t!("ai-endpoint-hint"))
+                                        .desired_width(f32::INFINITY),
+                                );
+                            }
+                            ui.label(t!("ai-model"));
+                            ui.add(
+                                egui::TextEdit::singleline(model)
+                                    .hint_text(t!("ai-model-hint"))
+                                    .desired_width(f32::INFINITY),
+                            );
+                            ui.checkbox(redact, t!("ai-redact"));
+                            ui.label(RichText::new(t!("ai-redact-help")).small().color(FAINT));
+                            ui.label(t!("ai-max-capture"));
+                            ui.add(
+                                egui::TextEdit::singleline(max_capture)
+                                    .hint_text(t!("ai-max-capture-hint"))
+                                    .desired_width(f32::INFINITY),
+                            );
+                        });
+                        ui.add_space(12.0);
+                        ui.horizontal(|ui| {
+                            if theme::primary_button(ui, true, t!("button-save")).clicked() || enter {
+                                ai_save = true;
+                            }
+                            if ui.button(t!("button-cancel")).clicked() || esc {
+                                close = true;
+                            }
+                        });
+                    }
                 }
             });
 
@@ -2360,6 +2424,37 @@ impl DesktopApp {
                 let s = Self::normalized_form(form);
                 self.save_server(s);
             }
+        } else if ai_save {
+            if let Some(Dialog::AiSettings {
+                enabled,
+                external,
+                endpoint,
+                model,
+                redact,
+                max_capture,
+            }) = self.dialog.take()
+            {
+                let provider = if external {
+                    ProviderKind::External {
+                        endpoint: endpoint.trim().to_string(),
+                    }
+                } else {
+                    ProviderKind::LocalStub
+                };
+                let model = model.trim().to_string();
+                let max_capture = max_capture.trim().parse::<usize>().unwrap_or_default();
+                self.cfg.ai = AiConfig {
+                    enabled,
+                    provider,
+                    model: (!model.is_empty()).then_some(model),
+                    redact,
+                    max_capture_chars: max_capture.clamp(100, 64_000),
+                };
+                if self.save_config() {
+                    self.ok(t!("ai-saved"));
+                }
+            }
+            self.focus_terminal = true;
         } else if let Some((srv, sid)) = open_pick {
             self.dialog = None;
             self.open(&srv, sid, None, None);
@@ -2592,6 +2687,14 @@ impl DesktopApp {
                 if ui.button(t!("help-button")).on_hover_text(t!("help-tooltip")).clicked() {
                     self.help_open = !self.help_open;
                 }
+                let ai_label = if self.cfg.ai.enabled {
+                    t!("ai-button-on")
+                } else {
+                    t!("ai-button")
+                };
+                if ui.button(ai_label).on_hover_text(t!("ai-button-tooltip")).clicked() {
+                    self.dialog = Some(ai_settings_dialog(&self.cfg.ai));
+                }
                 self.language_picker(ui);
                 ui.separator();
                 let size = egui::vec2(32.0, 24.0);
@@ -2661,6 +2764,22 @@ impl DesktopApp {
 }
 
 // ---------- Drawing helpers ----------
+
+/// AI settings dialog prefilled from the saved config.
+fn ai_settings_dialog(ai: &AiConfig) -> Dialog {
+    let (external, endpoint) = match &ai.provider {
+        ProviderKind::External { endpoint } => (true, endpoint.clone()),
+        ProviderKind::LocalStub => (false, String::new()),
+    };
+    Dialog::AiSettings {
+        enabled: ai.enabled,
+        external,
+        endpoint,
+        model: ai.model.clone().unwrap_or_default(),
+        redact: ai.redact,
+        max_capture: ai.max_capture_chars.to_string(),
+    }
+}
 
 fn new_server_dialog() -> Dialog {
     Dialog::Server {

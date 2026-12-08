@@ -245,6 +245,15 @@ GET    /ws/attach/{sid}                  ?cols=&rows=  terminal WebSocket
 On the WebSocket, binary messages carry keyboard bytes and bring back the
 terminal output. Text messages `{"type":"resize","cols":N,"rows":N}` set the size.
 
+## AI (opt-in, in the app)
+
+AI features are off by default and run in the desktop app, never in
+`tmuxlive-server`. The foundation lives in `crates/ai` (`tmuxlive-ai`):
+a provider trait with a deterministic offline stub as the default,
+secret redaction before any text reaches a provider, and an explicit
+approval model — sending keys or killing a session, window or pane
+always requires confirmation. See `docs/ai/OVERVIEW.md`.
+
 ## License
 
 TmuxLive is open source under the [MIT license](LICENSE): you can use, copy,

@@ -1,0 +1,18 @@
+//! AI foundation for TmuxLive.
+//!
+//! AI runs in the desktop app, never in `tmuxlive-server`, and is disabled
+//! by default. Terminal content never leaves the machine unless the user
+//! configures an external provider, and secrets are redacted before any
+//! text reaches a provider. See `docs/ai/OVERVIEW.md`.
+
+pub mod approval;
+pub mod config;
+pub mod privacy;
+pub mod prompt;
+pub mod provider;
+
+pub use approval::{Approval, Risk};
+pub use config::{AiConfig, ProviderKind};
+pub use privacy::redact;
+pub use prompt::{PromptContext, build_prompt};
+pub use provider::{AiError, AiProvider, LocalStubProvider};

@@ -4367,6 +4367,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tmuxlive-ai"
+version = "0.5.2"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "tmuxlive-client"
 version = "0.5.2"
 dependencies = [

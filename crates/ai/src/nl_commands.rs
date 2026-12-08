@@ -90,10 +90,11 @@ pub fn parse_intent(text: &str) -> Intent {
         if let Some(name) = after("called") {
             return Some(name);
         }
-        if let Some(name) = after("session") {
-            if name != "on" && name != "the" {
-                return Some(name);
-            }
+        if let Some(name) = after("session")
+            && name != "on"
+            && name != "the"
+        {
+            return Some(name);
         }
         let idx = tokens.iter().position(|t| t == "session" || t == "sessions")?;
         if idx > 0 {
@@ -109,38 +110,37 @@ pub fn parse_intent(text: &str) -> Intent {
     let session = session_name();
     let has = |word: &str| tokens.iter().any(|t| t == word);
 
-    if has("kill") || has("delete") || has("destroy") {
-        if let (Some(server), Some(session)) = (server.clone(), session.clone()) {
-            return Intent::KillSession { server, session };
-        }
+    if (has("kill") || has("delete") || has("destroy"))
+        && let (Some(server), Some(session)) = (server.clone(), session.clone())
+    {
+        return Intent::KillSession { server, session };
     }
-    if has("rename") {
-        if let (Some(server), Some(session)) = (server.clone(), session.clone()) {
-            if let Some(new_name) = after("to") {
-                return Intent::RenameSession {
-                    server,
-                    session,
-                    new_name,
-                };
-            }
-        }
+    if has("rename")
+        && let (Some(server), Some(session)) = (server.clone(), session.clone())
+        && let Some(new_name) = after("to")
+    {
+        return Intent::RenameSession {
+            server,
+            session,
+            new_name,
+        };
     }
-    if has("create") || has("new") || has("start") {
-        if let (Some(server), Some(name)) = (server.clone(), session.clone()) {
-            // Optional command: "... running <command>" / "... run <command>".
-            let command = after("running").or_else(|| after("run")).map(|c| c.to_string());
-            return Intent::CreateSession { server, name, command };
-        }
+    if (has("create") || has("new") || has("start"))
+        && let (Some(server), Some(name)) = (server.clone(), session.clone())
+    {
+        // Optional command: "... running <command>" / "... run <command>".
+        let command = after("running").or_else(|| after("run")).map(|c| c.to_string());
+        return Intent::CreateSession { server, name, command };
     }
-    if has("list") || has("show") || has("what") {
-        if let Some(server) = server.clone() {
-            return Intent::ListSessions { server };
-        }
+    if (has("list") || has("show") || has("what"))
+        && let Some(server) = server.clone()
+    {
+        return Intent::ListSessions { server };
     }
-    if has("open") || has("go") || has("switch") {
-        if let (Some(server), Some(session)) = (server, session) {
-            return Intent::OpenSession { server, session };
-        }
+    if (has("open") || has("go") || has("switch"))
+        && let (Some(server), Some(session)) = (server, session)
+    {
+        return Intent::OpenSession { server, session };
     }
     Intent::Unknown { text: text.to_string() }
 }

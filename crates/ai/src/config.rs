@@ -5,21 +5,16 @@
 use serde::{Deserialize, Serialize};
 
 /// Which provider answers AI requests.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ProviderKind {
     /// [`crate::LocalStubProvider`]: deterministic, offline, no network.
+    #[default]
     LocalStub,
     /// A user-configured external provider. No vendor is bundled; the
     /// endpoint and credentials live in the user's own configuration and
     /// are never written to a log or a shared file by this crate.
     External { endpoint: String },
-}
-
-impl Default for ProviderKind {
-    fn default() -> Self {
-        Self::LocalStub
-    }
 }
 
 /// AI configuration, stored with the rest of the app configuration.

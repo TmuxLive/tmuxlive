@@ -10,9 +10,11 @@ pub mod config;
 pub mod privacy;
 pub mod prompt;
 pub mod provider;
+pub mod search;
 
 pub use approval::{Approval, Risk};
 pub use config::{AiConfig, ProviderKind};
 pub use privacy::redact;
 pub use prompt::{PromptContext, build_prompt};
 pub use provider::{AiError, AiProvider, LocalStubProvider};
+pub use search::{Embedder, KeywordEmbedder, SearchIndex, SearchResult, SessionSnapshot, tokenize};

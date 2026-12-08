@@ -4370,9 +4370,9 @@ dependencies = [
 name = "tmuxlive-ai"
 version = "0.5.3"
 dependencies = [
- "anyhow",
  "serde",
  "serde_json",
+ "tmuxlive-proto",
 ]
 
 [[package]]

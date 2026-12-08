@@ -81,16 +81,16 @@ fn redact_assignment(line: &str, keys: &[&str]) -> String {
         if let Some(idx) = lower.find(key) {
             let after_key = &line[idx + key.len()..];
             let after_trimmed = after_key.trim_start();
-            if let Some(sep) = after_trimmed.chars().next() {
-                if sep == '=' || sep == ':' {
-                    let value_start = after_trimmed[1..].trim_start();
-                    if !value_start.is_empty() && value_start != REDACTED {
-                        let prefix_len = line.len() - value_start.len();
-                        let mut out = String::with_capacity(line.len());
-                        out.push_str(&line[..prefix_len]);
-                        out.push_str(&redact_value(value_start));
-                        return out;
-                    }
+            if let Some(sep) = after_trimmed.chars().next()
+                && (sep == '=' || sep == ':')
+            {
+                let value_start = after_trimmed[1..].trim_start();
+                if !value_start.is_empty() && value_start != REDACTED {
+                    let prefix_len = line.len() - value_start.len();
+                    let mut out = String::with_capacity(line.len());
+                    out.push_str(&line[..prefix_len]);
+                    out.push_str(&redact_value(value_start));
+                    return out;
                 }
             }
         }
@@ -124,16 +124,16 @@ fn redact_prefixed(line: &str, name: &str) -> String {
     };
     let after = &line[idx + name.len()..];
     let trimmed = after.trim_start();
-    if let Some(sep) = trimmed.chars().next() {
-        if sep == ':' || sep == '=' {
-            let value_start = trimmed[1..].trim_start();
-            if !value_start.is_empty() {
-                let prefix_len = line.len() - value_start.len();
-                let mut out = String::with_capacity(line.len());
-                out.push_str(&line[..prefix_len]);
-                out.push_str(&redact_value(value_start));
-                return out;
-            }
+    if let Some(sep) = trimmed.chars().next()
+        && (sep == ':' || sep == '=')
+    {
+        let value_start = trimmed[1..].trim_start();
+        if !value_start.is_empty() {
+            let prefix_len = line.len() - value_start.len();
+            let mut out = String::with_capacity(line.len());
+            out.push_str(&line[..prefix_len]);
+            out.push_str(&redact_value(value_start));
+            return out;
         }
     }
     line.to_string()

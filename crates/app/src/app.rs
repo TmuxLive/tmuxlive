@@ -14,8 +14,8 @@ use std::{
 use anyhow::Result;
 use eframe::egui::{self, FontId, Key, Modifiers, RichText};
 use tmuxlive_ai::{
-    AiConfig, CopilotService, DiagnosisKind, LocalStubProvider, PromptContext, ProviderKind, Risk, SessionSummary,
-    SuggestedCommand, summarize_capture,
+    AiConfig, ApiAction, CopilotService, DiagnosisKind, LocalStubProvider, PromptContext, ProviderKind, Risk,
+    SessionSummary, SuggestedCommand, intent_to_actions, parse_intent, summarize_capture,
 };
 use tmuxlive_client::{
     api::Client,
@@ -204,6 +204,12 @@ enum Dialog {
     Palette {
         query: String,
         selected: usize,
+    },
+    /// Natural-language command bar: plain words parsed into API
+    /// actions, shown for confirmation before anything runs.
+    NlCommand {
+        input: String,
+        focus: bool,
     },
     /// AI settings: a working copy of `Config::ai`, saved on Save.
     AiSettings {
@@ -1208,6 +1214,147 @@ impl DesktopApp {
         }
     }
 
+    // ---------- Natural-language commands ----------
+
+    /// What the command bar parsed from the user's words, ready to show
+    /// and, only after explicit confirmation, to run. Parsing is local
+    /// and deterministic (`parse_intent`); no provider call is made.
+    fn nl_plan(&self, input: &str) -> NlPlan {
+        let (actions, approval) = intent_to_actions(&parse_intent(input));
+        if actions.is_empty() {
+            return NlPlan {
+                actions,
+                lines: Vec::new(),
+                risk: approval.risk,
+                can_run: false,
+                problem: None,
+            };
+        }
+        let mut problem = None;
+        let mut can_run = true;
+        // the server must be one of the configured ones
+        if let Some(server) = &approval.server
+            && self.view(server).is_none()
+        {
+            problem = Some(t!("nl-server-unknown", server = server));
+            can_run = false;
+        }
+        // kill/rename/open resolve the session by name: it must exist
+        if can_run {
+            for action in &actions {
+                let (server, session) = match action {
+                    ApiAction::KillSession { server, session }
+                    | ApiAction::RenameSession { server, session, .. }
+                    | ApiAction::OpenSession { server, session } => (server, session),
+                    _ => continue,
+                };
+                if self.session_id(server, session).is_none() {
+                    problem = Some(t!("nl-session-not-found", session = session, server = server));
+                    can_run = false;
+                    break;
+                }
+            }
+        }
+        let lines = actions.iter().map(nl_action_line).collect();
+        NlPlan {
+            actions,
+            lines,
+            risk: approval.risk,
+            can_run,
+            problem,
+        }
+    }
+
+    /// Session id for a name on a server, from the last fetched tree.
+    fn session_id(&self, server: &str, session: &str) -> Option<u32> {
+        self.view(server)?
+            .tree
+            .iter()
+            .find(|s| s.session.name == session)
+            .map(|s| s.session.id)
+    }
+
+    /// Run the confirmed plan through the existing action paths: the
+    /// client calls behind `run_action`, plus opening a tab and
+    /// refreshing the tree. Nothing here runs without confirmation.
+    fn run_nl_actions(&mut self, actions: Vec<ApiAction>) {
+        for action in actions {
+            match action {
+                ApiAction::CreateSession { server, body } => {
+                    let Some(c) = self.client(&server) else { continue };
+                    let srv = server.clone();
+                    self.spawn(async move {
+                        let r: Result<(String, Option<u32>)> = async {
+                            let id = c.new_session(&body).await?;
+                            Ok((t!("action-session-created", name = &body.name), Some(id)))
+                        }
+                        .await;
+                        match r {
+                            Ok((m, open)) => Msg::Done {
+                                server: srv,
+                                result: Ok(m),
+                                open,
+                            },
+                            Err(e) => Msg::Done {
+                                server: srv,
+                                result: Err(errors::explain(&e)),
+                                open: None,
+                            },
+                        }
+                    });
+                }
+                ApiAction::ListSessions { server } => {
+                    // the tree refresh is the listing: the sidebar shows it
+                    self.refresh(&server);
+                    self.ok(t!("nl-listed", server = &server));
+                }
+                ApiAction::RenameSession { server, session, body } => {
+                    let Some(sid) = self.session_id(&server, &session) else {
+                        self.fail(t!("nl-session-not-found", session = &session, server = &server), None);
+                        continue;
+                    };
+                    let Some(c) = self.client(&server) else { continue };
+                    let name = body.name.clone();
+                    self.quick(&server, async move {
+                        c.rename_session(sid, &name).await?;
+                        Ok(t!("action-session-renamed"))
+                    });
+                }
+                ApiAction::KillSession { server, session } => {
+                    let Some(sid) = self.session_id(&server, &session) else {
+                        self.fail(t!("nl-session-not-found", session = &session, server = &server), None);
+                        continue;
+                    };
+                    let Some(c) = self.client(&server) else { continue };
+                    self.quick(&server, async move {
+                        c.kill_session(sid).await?;
+                        Ok(t!("action-session-killed"))
+                    });
+                }
+                ApiAction::OpenSession { server, session } => {
+                    let Some(sid) = self.session_id(&server, &session) else {
+                        self.fail(t!("nl-session-not-found", session = &session, server = &server), None);
+                        continue;
+                    };
+                    self.open(&server, sid, None, None);
+                }
+                ApiAction::SendKeys { pane_id, keys } => {
+                    // not produced by `intent_to_actions` today; run it
+                    // through the same client call as SendCommand if it is
+                    let Some((server, _, _pid, _)) = self.active_pane_target().filter(|(_, _, p, _)| *p == pane_id)
+                    else {
+                        continue;
+                    };
+                    let Some(c) = self.client(&server) else { continue };
+                    self.quick(&server, async move {
+                        c.send_keys(pane_id, &keys).await?;
+                        Ok(t!("action-command-sent"))
+                    });
+                }
+            }
+        }
+    }
+
     fn quick(&mut self, server: &str, f: impl Future<Output = Result<String>> + Send + 'static) {
         let server = server.to_string();
         self.spawn(async move {
@@ -1432,6 +1579,14 @@ impl DesktopApp {
             self.dialog = Some(Dialog::Palette {
                 query: String::new(),
                 selected: 0,
+            });
+        }
+        // natural-language command bar: only with AI enabled, and only
+        // the local parser runs (nothing executes without confirmation)
+        if hit(Key::L, cs) && self.cfg.ai.enabled {
+            self.dialog = Some(Dialog::NlCommand {
+                input: String::new(),
+                focus: true,
             });
         }
         if hit(Key::T, cs)
@@ -2391,6 +2546,12 @@ impl DesktopApp {
     fn draw_dialog(&mut self, ctx: &egui::Context) {
         let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid)).collect();
         let palette_items = palette_items(&self.servers);
+        // the command bar parses live as the user types; computed here
+        // because the dialog borrow below forbids calling `self` methods
+        let nl_plan = match &self.dialog {
+            Some(Dialog::NlCommand { input, .. }) => Some(self.nl_plan(input)),
+            _ => None,
+        };
         let Some(dialog) = &mut self.dialog else { return };
         let enter = ctx.input(|i| i.key_pressed(Key::Enter));
         let esc = ctx.input(|i| i.key_pressed(Key::Escape));
@@ -2679,6 +2840,85 @@ impl DesktopApp {
                             close = true;
                         }
                     }
+                    Dialog::NlCommand { input, focus } => {
+                        // the live parse of the text as typed, with the
+                        // server/session checks (computed above)
+                        let plan = nl_plan.as_ref().expect("plan computed for the NL dialog");
+                        ui.heading(t!("nl-title"));
+                        ui.add_space(8.0);
+                        ui.label(RichText::new(t!("nl-hint")).small().color(MUTED));
+                        let r = ui.add(
+                            egui::TextEdit::singleline(input)
+                                .hint_text(t!("nl-placeholder"))
+                                .desired_width(f32::INFINITY),
+                        );
+                        if std::mem::take(focus) {
+                            r.request_focus();
+                        }
+                        ui.add_space(8.0);
+                        if input.trim().is_empty() {
+                            ui.label(RichText::new(t!("nl-examples")).small().color(MUTED));
+                        } else if plan.actions.is_empty() {
+                            ui.label(RichText::new(t!("nl-unknown")).small().color(theme::DOWN));
+                            ui.label(RichText::new(t!("nl-examples")).small().color(MUTED));
+                        } else {
+                            ui.label(t!("nl-will-run"));
+                            for line in &plan.lines {
+                                ui.label(RichText::new(format!("• {line}")).color(TEXT));
+                            }
+                            let risk_color = match plan.risk {
+                                Risk::Safe => theme::LINK,
+                                Risk::NeedsConfirmation => theme::EXPOSED,
+                                Risk::Destructive => theme::DOWN,
+                            };
+                            ui.label(
+                                RichText::new(format!("{}: {}", t!("nl-risk-label"), risk_label(plan.risk)))
+                                    .small()
+                                    .color(risk_color),
+                            );
+                            if let Some(p) = &plan.problem {
+                                ui.label(RichText::new(p).small().color(theme::DOWN));
+                            }
+                        }
+                        ui.add_space(12.0);
+                        ui.horizontal(|ui| {
+                            // Cancel first; for a destructive plan Enter
+                            // cancels too, so an Enter meant for the
+                            // terminal kills nothing
+                            if ui.button(t!("button-cancel")).clicked() || esc {
+                                close = true;
+                            }
+                            if plan.risk == Risk::Destructive {
+                                // the confirmation names the server and
+                                // session it kills
+                                let label = plan
+                                    .actions
+                                    .iter()
+                                    .find_map(|a| match a {
+                                        ApiAction::KillSession { server, session } => {
+                                            Some(t!("nl-confirm-kill", session = session, server = server))
+                                        }
+                                        _ => None,
+                                    })
+                                    .unwrap_or_else(|| t!("nl-run"));
+                                ui.add_enabled_ui(plan.can_run, |ui| {
+                                    if theme::danger_button(ui, label).clicked() {
+                                        submit = true;
+                                    }
+                                });
+                                if enter {
+                                    close = true;
+                                }
+                            } else {
+                                if theme::primary_button(ui, plan.can_run, t!("nl-run")).clicked() {
+                                    submit = true;
+                                }
+                                if enter && plan.can_run {
+                                    submit = true;
+                                }
+                            }
+                        });
+                    }
                     Dialog::AiSettings {
                         enabled,
                         external,
@@ -2782,6 +3022,11 @@ impl DesktopApp {
                     server, value, action, ..
                 }) => self.run_action(&server, action, value.trim().to_string()),
                 Some(Dialog::Confirm { server, action, .. }) => self.run_action(&server, action, String::new()),
+                Some(Dialog::NlCommand { input, .. }) => {
+                    // re-parse at submit time: the plan shown is the plan run
+                    let (actions, _) = intent_to_actions(&parse_intent(&input));
+                    self.run_nl_actions(actions);
+                }
                 other => self.dialog = other,
             }
             self.focus_terminal = true;
@@ -2842,6 +3087,7 @@ impl DesktopApp {
                                 t!("help-group-sessions"),
                                 vec![
                                     (shortcut("P"), t!("help-key-palette")),
+                                    (shortcut("L"), t!("help-key-nl-command")),
                                     (shortcut("T"), t!("help-key-new-session")),
                                     (shortcut("R"), t!("help-key-rename")),
                                     (shortcut("W"), t!("help-key-close-tab")),
@@ -3029,6 +3275,16 @@ impl DesktopApp {
                     if self.diagnosis_open {
                         self.diagnose_active_pane();
                     }
+                }
+                if ui
+                    .add_enabled(self.cfg.ai.enabled, egui::Button::new(t!("nl-toggle")))
+                    .on_hover_text(t!("nl-toggle-tooltip"))
+                    .clicked()
+                {
+                    self.dialog = Some(Dialog::NlCommand {
+                        input: String::new(),
+                        focus: true,
+                    });
                 }
                 self.language_picker(ui);
                 ui.separator();
@@ -3271,6 +3527,46 @@ fn palette_items(servers: &[ServerView]) -> Vec<(String, u32, String, Link)> {
             })
         })
         .collect()
+}
+
+/// What the natural-language command bar parsed: the actions to run,
+/// their one-line descriptions, the risk of the plan, and whether it
+/// can run (known server, named sessions found in the tree).
+struct NlPlan {
+    actions: Vec<ApiAction>,
+    lines: Vec<String>,
+    risk: Risk,
+    can_run: bool,
+    problem: Option<String>,
+}
+
+/// One planned action in plain language, naming the server and session.
+fn nl_action_line(action: &ApiAction) -> String {
+    match action {
+        ApiAction::CreateSession { server, body } => {
+            let mut line = t!("nl-plan-create", name = &body.name, server = server);
+            if let Some(command) = &body.command {
+                line.push_str(&format!(" — {}", t!("nl-plan-run-command", command = command)));
+            }
+            line
+        }
+        ApiAction::ListSessions { server } => t!("nl-plan-list", server = server),
+        ApiAction::RenameSession { server, session, body } => {
+            t!("nl-plan-rename", session = session, new = &body.name, server = server)
+        }
+        ApiAction::KillSession { server, session } => t!("nl-plan-kill", session = session, server = server),
+        ApiAction::OpenSession { server, session } => t!("nl-plan-open", session = session, server = server),
+        ApiAction::SendKeys { pane_id, keys } => t!("nl-plan-send", pane = *pane_id, keys = &keys.keys),
+    }
+}
+
+/// The risk label, shared with the copilot's proposed command.
+fn risk_label(risk: Risk) -> String {
+    match risk {
+        Risk::Safe => t!("copilot-risk-safe"),
+        Risk::NeedsConfirmation => t!("copilot-risk-needs-confirmation"),
+        Risk::Destructive => t!("copilot-risk-destructive"),
+    }
 }
 
 fn centered_card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {

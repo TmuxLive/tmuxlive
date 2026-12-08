@@ -113,15 +113,15 @@ impl Watchdog {
     /// Observe new capture text at a given time (used by tests).
     pub fn observe_at(&mut self, server: &str, session: &str, capture: &str, now: u64) {
         for rule in &self.rules {
-            if let Some(want_server) = &rule.server {
-                if want_server != server {
-                    continue;
-                }
+            if let Some(want_server) = &rule.server
+                && want_server != server
+            {
+                continue;
             }
-            if let Some(want_session) = &rule.session {
-                if want_session != session {
-                    continue;
-                }
+            if let Some(want_session) = &rule.session
+                && want_session != session
+            {
+                continue;
             }
             let pattern = rule.pattern.to_ascii_lowercase();
             for raw_line in capture.lines() {
@@ -175,10 +175,10 @@ impl Watchdog {
             if event.count < min {
                 continue;
             }
-            if let Some(last) = event.last_alerted_secs {
-                if now.saturating_sub(last) < dedupe {
-                    continue;
-                }
+            if let Some(last) = event.last_alerted_secs
+                && now.saturating_sub(last) < dedupe
+            {
+                continue;
             }
             event.last_alerted_secs = Some(now);
             out.push(Alert {

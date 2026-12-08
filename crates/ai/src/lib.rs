@@ -8,6 +8,7 @@
 pub mod approval;
 pub mod config;
 pub mod copilot;
+pub mod nl_commands;
 pub mod privacy;
 pub mod prompt;
 pub mod provider;
@@ -15,6 +16,7 @@ pub mod provider;
 pub use approval::{Approval, Risk};
 pub use config::{AiConfig, ProviderKind};
 pub use copilot::{CopilotService, SuggestedCommand, extract_command};
+pub use nl_commands::{ApiAction, Intent, NlService, intent_to_actions, parse_intent};
 pub use privacy::redact;
 pub use prompt::{PromptContext, build_prompt};
 pub use provider::{AiError, AiProvider, LocalStubProvider};

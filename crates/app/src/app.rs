@@ -13,7 +13,10 @@ use std::{
 
 use anyhow::Result;
 use eframe::egui::{self, FontId, Key, Modifiers, RichText};
-use tmuxlive_ai::{AiConfig, CopilotService, LocalStubProvider, PromptContext, ProviderKind, Risk, SuggestedCommand};
+use tmuxlive_ai::{
+    AiConfig, CopilotService, DiagnosisKind, LocalStubProvider, PromptContext, ProviderKind, Risk, SessionSummary,
+    SuggestedCommand, summarize_capture,
+};
 use tmuxlive_client::{
     api::Client,
     config::{self, Config, Server},
@@ -140,6 +143,10 @@ enum Msg {
     CopilotSuggest {
         result: Result<SuggestedCommand, String>,
     },
+    /// Diagnosis of the active pane (local pattern detectors, no provider).
+    Diagnosed {
+        result: Result<SessionSummary, String>,
+    },
     Live(LiveEvent),
 }
 
@@ -249,6 +256,14 @@ pub struct DesktopApp {
     ai_panel_open: bool,
     /// Last copilot error, shown in the panel.
     ai_error: Option<String>,
+    /// Last diagnosis of the active pane, shown in the diagnosis panel.
+    diagnosis: Option<SessionSummary>,
+    /// Whether the diagnosis panel is shown.
+    diagnosis_open: bool,
+    /// A diagnosis is running (capture in flight).
+    diagnosis_busy: bool,
+    /// Last diagnosis error, shown in the panel.
+    diagnosis_error: Option<String>,
 }
 
 impl DesktopApp {
@@ -303,6 +318,10 @@ impl DesktopApp {
             ai_panel: AiPanel::new(),
             ai_panel_open: false,
             ai_error: None,
+            diagnosis: None,
+            diagnosis_open: false,
+            diagnosis_busy: false,
+            diagnosis_error: None,
         };
         let list = app.cfg.servers.clone();
         for s in list {
@@ -613,6 +632,16 @@ impl DesktopApp {
                             self.ai_error = None;
                         }
                         Err(e) => self.ai_error = Some(e),
+                    }
+                }
+                Msg::Diagnosed { result } => {
+                    self.diagnosis_busy = false;
+                    match result {
+                        Ok(summary) => {
+                            self.diagnosis = Some(summary);
+                            self.diagnosis_error = None;
+                        }
+                        Err(e) => self.diagnosis_error = Some(e),
                     }
                 }
                 Msg::Live(ev) => self.on_live(ev),
@@ -1079,6 +1108,103 @@ impl DesktopApp {
                     self.ai_panel.proposed = None;
                 }
             });
+        }
+    }
+
+    // ---------- Diagnosis ----------
+
+    /// Diagnose the active pane: capture it on the tokio runtime, then run
+    /// the local pattern detectors (`summarize_capture`) in `spawn_blocking`,
+    /// so the egui thread never blocks. No provider is called; the result
+    /// comes back as a `Msg`.
+    fn diagnose_active_pane(&mut self) {
+        if !self.cfg.ai.enabled {
+            return;
+        }
+        let Some((server, _sid, pid, pane_command)) = self.active_pane_target() else {
+            return;
+        };
+        let Some(client) = self.client(&server) else {
+            return;
+        };
+        let session = self.active_tab().map(|t| t.name.clone()).unwrap_or_default();
+        self.diagnosis_busy = true;
+        self.diagnosis_error = None;
+        self.spawn(async move {
+            let context = PromptContext {
+                server: Some(server),
+                session: Some(session),
+                pane_command: Some(pane_command),
+            };
+            match client.capture(pid, 200, false).await {
+                Ok(capture) => match tokio::task::spawn_blocking(move || summarize_capture(&context, &capture)).await {
+                    Ok(summary) => Msg::Diagnosed { result: Ok(summary) },
+                    Err(e) => Msg::Diagnosed {
+                        result: Err(format!("{e}")),
+                    },
+                },
+                Err(e) => Msg::Diagnosed {
+                    result: Err(format!("{e:#}")),
+                },
+            }
+        });
+    }
+
+    /// The diagnosis panel, rendered in the right rail next to the terminal.
+    fn draw_diagnosis_panel(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading(t!("diagnosis-title"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if theme::icon_button(ui, Icon::Close, t!("tab-close-tooltip")).clicked() {
+                    self.diagnosis_open = false;
+                }
+            });
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let busy = self.diagnosis_busy;
+            if theme::primary_button(ui, !busy, t!("diagnosis-run")).clicked() {
+                self.diagnose_active_pane();
+            }
+            if busy {
+                ui.spinner();
+                ui.label(RichText::new(t!("diagnosis-busy")).small().color(FAINT));
+            }
+        });
+        if let Some(e) = &self.diagnosis_error {
+            ui.add_space(6.0);
+            ui.label(RichText::new(e).small().color(theme::DOWN));
+        }
+        let Some(summary) = self.diagnosis.clone() else {
+            return;
+        };
+        ui.add_space(8.0);
+        ui.separator();
+        if let (Some(server), Some(session)) = (&summary.server, &summary.session) {
+            ui.label(RichText::new(format!("{server} · {session}")).small().color(MUTED));
+        }
+        ui.add_space(6.0);
+        if summary.findings.is_empty() {
+            ui.label(RichText::new(t!("diagnosis-none")).color(TEXT));
+        } else {
+            ui.label(RichText::new(t!("diagnosis-findings", count = summary.error_count())).strong());
+            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                for finding in &summary.findings {
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(diagnosis_kind_title(finding.kind))
+                            .strong()
+                            .color(theme::EXPOSED),
+                    );
+                    ui.label(RichText::new(&finding.line).small().monospace().color(TEXT));
+                }
+            });
+        }
+        if let Some(next) = &summary.suggested_next_step {
+            ui.add_space(8.0);
+            ui.separator();
+            ui.label(RichText::new(t!("diagnosis-next-step")).strong());
+            ui.label(RichText::new(next).small().color(TEXT));
         }
     }
 
@@ -2894,6 +3020,16 @@ impl DesktopApp {
                 {
                     self.ai_panel_open = !self.ai_panel_open;
                 }
+                if ui
+                    .add_enabled(self.cfg.ai.enabled, egui::Button::new(t!("diagnosis-toggle")))
+                    .on_hover_text(t!("diagnosis-toggle-tooltip"))
+                    .clicked()
+                {
+                    self.diagnosis_open = !self.diagnosis_open;
+                    if self.diagnosis_open {
+                        self.diagnose_active_pane();
+                    }
+                }
                 self.language_picker(ui);
                 ui.separator();
                 let size = egui::vec2(32.0, 24.0);
@@ -2963,6 +3099,18 @@ impl DesktopApp {
 }
 
 // ---------- Drawing helpers ----------
+
+/// Localized title for a diagnosis kind.
+fn diagnosis_kind_title(kind: DiagnosisKind) -> String {
+    match kind {
+        DiagnosisKind::OutOfMemory => t!("diagnosis-kind-oom"),
+        DiagnosisKind::DiskFull => t!("diagnosis-kind-disk-full"),
+        DiagnosisKind::ServiceFailed => t!("diagnosis-kind-service-failed"),
+        DiagnosisKind::PortInUse => t!("diagnosis-kind-port-in-use"),
+        DiagnosisKind::CertificateExpired => t!("diagnosis-kind-cert-expired"),
+        DiagnosisKind::GenericError => t!("diagnosis-kind-generic"),
+    }
+}
 
 /// AI settings dialog prefilled from the saved config.
 fn ai_settings_dialog(ai: &AiConfig) -> Dialog {
@@ -3206,6 +3354,18 @@ impl eframe::App for DesktopApp {
                         .inner_margin(egui::Margin::symmetric(10, 4)),
                 )
                 .show(ui, |ui| self.draw_ai_panel(ui));
+        }
+        if self.cfg.ai.enabled && self.diagnosis_open && self.active.is_some() {
+            egui::Panel::right("ai-diagnosis")
+                .resizable(true)
+                .default_size(360.0)
+                .min_size(240.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(theme::RAIL)
+                        .inner_margin(egui::Margin::symmetric(10, 4)),
+                )
+                .show(ui, |ui| self.draw_diagnosis_panel(ui));
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(term::BG).inner_margin(egui::Margin::same(4)))

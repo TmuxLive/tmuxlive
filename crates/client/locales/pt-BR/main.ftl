@@ -314,3 +314,23 @@ copilot-risk-needs-confirmation = Precisa de confirmação
 copilot-risk-destructive = Destrutivo — confira antes de aprovar
 copilot-approve-send = Aprovar e enviar
 copilot-dismiss = Descartar
+
+## Diagnóstico
+
+diagnosis-title = Diagnóstico
+diagnosis-toggle = Diagnosticar
+diagnosis-toggle-tooltip = Diagnosticar o painel ativo
+diagnosis-run = Diagnosticar novamente
+diagnosis-busy = Diagnosticando…
+diagnosis-none = Nenhum problema encontrado no painel ativo.
+diagnosis-findings = { $count ->
+        [one] 1 problema encontrado
+       *[other] { $count } problemas encontrados
+    }
+diagnosis-next-step = Próximo passo sugerido
+diagnosis-kind-oom = Sem memória
+diagnosis-kind-disk-full = Disco cheio
+diagnosis-kind-service-failed = Falha ao iniciar o serviço
+diagnosis-kind-port-in-use = Porta já em uso
+diagnosis-kind-cert-expired = Certificado expirado
+diagnosis-kind-generic = Erro na saída

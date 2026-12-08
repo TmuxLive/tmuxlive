@@ -314,3 +314,23 @@ copilot-risk-needs-confirmation = Needs confirmation
 copilot-risk-destructive = Destructive — check it before approving
 copilot-approve-send = Approve and send
 copilot-dismiss = Dismiss
+
+## Diagnosis
+
+diagnosis-title = Diagnosis
+diagnosis-toggle = Diagnose
+diagnosis-toggle-tooltip = Diagnose the active pane
+diagnosis-run = Diagnose again
+diagnosis-busy = Diagnosing…
+diagnosis-none = No problems found in the active pane.
+diagnosis-findings = { $count ->
+        [one] 1 problem found
+       *[other] { $count } problems found
+    }
+diagnosis-next-step = Suggested next step
+diagnosis-kind-oom = Out of memory
+diagnosis-kind-disk-full = Disk full
+diagnosis-kind-service-failed = Service failed to start
+diagnosis-kind-port-in-use = Port already in use
+diagnosis-kind-cert-expired = Certificate expired
+diagnosis-kind-generic = Error in output

@@ -4360,6 +4360,7 @@ dependencies = [
  "arboard",
  "crossterm",
  "eframe",
+ "tmuxlive-ai",
  "tmuxlive-client",
  "tmuxlive-proto",
  "tokio",
@@ -4370,7 +4371,6 @@ dependencies = [
 name = "tmuxlive-ai"
 version = "0.5.2"
 dependencies = [
- "anyhow",
  "serde",
  "serde_json",
 ]

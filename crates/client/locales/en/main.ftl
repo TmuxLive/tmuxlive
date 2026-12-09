@@ -350,3 +350,28 @@ search-empty-query = Type above to search the indexed pane captures.
 search-no-results = No pane matches that search.
 search-footer = ↑↓ choose · Enter open · Esc close
 help-key-search = Search pane captures
+
+## Natural-language commands
+
+nl-toggle = Command
+nl-toggle-tooltip = Type a command in plain words (AI)
+nl-title = Command in plain words
+nl-hint = Type what you want in plain words. Nothing runs until you confirm the plan below.
+nl-placeholder = e.g. create a session called deploy on prod
+nl-examples = Try: “create a session called deploy on prod”, “kill session deploy on prod”, “rename session deploy to release on prod”, “list sessions on prod”, “open session deploy on prod”.
+nl-unknown = I couldn't understand that. Name the action, the session and the server.
+nl-will-run = This will run:
+nl-risk-label = Risk
+nl-run = Run
+nl-confirm-kill = Kill session “{ $session }” on { $server }
+nl-server-unknown = Unknown server “{ $server }”: add it first.
+nl-session-not-found = Session “{ $session }” not found on { $server }.
+nl-listed = Sessions on { $server } refreshed
+nl-plan-create = Create session “{ $name }” on { $server }
+nl-plan-run-command = run “{ $command }” in it
+nl-plan-list = List sessions on { $server }
+nl-plan-rename = Rename session “{ $session }” to “{ $new }” on { $server }
+nl-plan-kill = Kill session “{ $session }” on { $server }
+nl-plan-open = Open session “{ $session }” on { $server }
+nl-plan-send = Send “{ $keys }” to pane { $pane }
+help-key-nl-command = Command in plain words (AI)

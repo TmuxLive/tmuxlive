@@ -350,3 +350,28 @@ search-empty-query = Digite acima para buscar nas capturas indexadas.
 search-no-results = Nenhum painel corresponde a essa busca.
 search-footer = ↑↓ escolher · Enter abrir · Esc fechar
 help-key-search = Buscar nas capturas dos painéis
+
+## Comandos em linguagem natural
+
+nl-toggle = Comando
+nl-toggle-tooltip = Digite um comando em palavras simples (IA)
+nl-title = Comando em palavras simples
+nl-hint = Escreva o que você quer em palavras simples, em inglês. Nada executa até você confirmar o plano abaixo.
+nl-placeholder = ex.: create a session called deploy on prod
+nl-examples = Tente: “create a session called deploy on prod”, “kill session deploy on prod”, “rename session deploy to release on prod”, “list sessions on prod”, “open session deploy on prod”.
+nl-unknown = Não entendi. Diga a ação, a sessão e o servidor.
+nl-will-run = Isto vai executar:
+nl-risk-label = Risco
+nl-run = Executar
+nl-confirm-kill = Encerrar a sessão “{ $session }” em { $server }
+nl-server-unknown = Servidor desconhecido “{ $server }”: adicione-o primeiro.
+nl-session-not-found = Sessão “{ $session }” não encontrada em { $server }.
+nl-listed = Sessões em { $server } atualizadas
+nl-plan-create = Criar a sessão “{ $name }” em { $server }
+nl-plan-run-command = rodar “{ $command }” nela
+nl-plan-list = Listar as sessões em { $server }
+nl-plan-rename = Renomear a sessão “{ $session }” para “{ $new }” em { $server }
+nl-plan-kill = Encerrar a sessão “{ $session }” em { $server }
+nl-plan-open = Abrir a sessão “{ $session }” em { $server }
+nl-plan-send = Enviar “{ $keys }” ao painel { $pane }
+help-key-nl-command = Comando em palavras simples (IA)

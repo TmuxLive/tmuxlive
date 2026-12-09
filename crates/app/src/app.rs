@@ -467,15 +467,11 @@ impl DesktopApp {
     }
 
     fn view(&self, name: &str) -> Option<&ServerView> {
-        self
-            .servers
-            .iter()().find(|v| v.server.name == name)
+        self.servers.iter().find(|v| v.server.name == name)
     }
 
     fn view_mut(&mut self, name: &str) -> Option<&mut ServerView> {
-        self
-            .servers
-            .iter()_mut().find(|v| v.server.name == name)
+        self.servers.iter_mut().find(|v| v.server.name == name)
     }
 
     fn client(&self, name: &str) -> Option<Client> {
@@ -496,9 +492,7 @@ impl DesktopApp {
                     .clone()
                     .filter(|d| self.view(d).is_some_and(ServerView::online))
             })
-            .or_else(|| self
-            .servers
-            .iter()().find(|v| v.online()).map(|v| v.server.name.clone()))
+            .or_else(|| self.servers.iter().find(|v| v.online()).map(|v| v.server.name.clone()))
     }
 
     fn save_config(&mut self) -> bool {
@@ -644,9 +638,7 @@ impl DesktopApp {
                         Ok(()) => {
                             v.conn = Conn::Online;
                             v.last = None; // fetch the tree now
-                            let ids: Vec<u64> = self.tabs.iter()
-            .filter(|t| t.server == server).map(|t| t.id)
-            .collect();
+                            let ids: Vec<u64> = self.tabs.iter().filter(|t| t.server == server).map(|t| t.id).collect();
                             for id in ids {
                                 self.reconnect_now(id);
                             }
@@ -671,8 +663,7 @@ impl DesktopApp {
                             v.tree = tree;
                             // tab names follow the tree (new or renamed session)
                             let names: Vec<(u32, String)> =
-                                v.tree.iter().map(|s| (s.session.id, s.session.name.clone()))
-            .collect();
+                                v.tree.iter().map(|s| (s.session.id, s.session.name.clone())).collect();
                             for tab in self.tabs.iter_mut().filter(|t| t.server == server) {
                                 if let Some((_, n)) = names.iter().find(|(id, _)| *id == tab.sid) {
                                     tab.name.clone_from(n);
@@ -1621,8 +1612,7 @@ impl DesktopApp {
                 }
             }
         }
-        let lines = actions.iter().map(nl_action_line)
-            .collect();
+        let lines = actions.iter().map(nl_action_line).collect();
         NlPlan {
             actions,
             lines,
@@ -1764,9 +1754,7 @@ impl DesktopApp {
             return;
         }
         self.servers.retain(|v| v.server.name != name);
-        let ids: Vec<u64> = self.tabs.iter()
-            .filter(|t| t.server == name).map(|t| t.id)
-            .collect();
+        let ids: Vec<u64> = self.tabs.iter().filter(|t| t.server == name).map(|t| t.id).collect();
         for id in ids {
             self.close_tab(id);
         }
@@ -2072,8 +2060,7 @@ impl DesktopApp {
         ui.add_space(4.0);
 
         let active = self.active_tab().map(|t| (t.server.clone(), t.sid));
-        let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid))
-            .collect();
+        let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid)).collect();
         let filter = self.filter.trim().to_lowercase();
 
         ui.ctx()
@@ -2917,8 +2904,7 @@ impl DesktopApp {
     // ---------- Dialogs ----------
 
     fn draw_dialog(&mut self, ctx: &egui::Context) {
-        let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid))
-            .collect();
+        let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid)).collect();
         let palette_items = palette_items(&self.servers);
         let watchdog_alerts = self.watchdog_alerts.clone();
         let watchdog_busy = self.watchdog_busy;
@@ -3816,10 +3802,7 @@ impl DesktopApp {
                 };
                 ui.label(RichText::new(text).color(link_tone(link)));
             } else if !self.servers.is_empty() {
-                let online = self
-            .servers
-            .iter()
-            .filter(|v| v.online()).count();
+                let online = self.servers.iter().filter(|v| v.online()).count();
                 ui.label(RichText::new(t!("status-servers", online = online, total = self.servers.len())).color(MUTED));
             }
             // notices with "Reopen" stay twice as long

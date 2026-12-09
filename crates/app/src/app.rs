@@ -15,7 +15,8 @@ use anyhow::Result;
 use eframe::egui::{self, FontId, Key, Modifiers, RichText};
 use tmuxlive_ai::{
     AiConfig, ApiAction, CopilotService, DiagnosisKind, LocalStubProvider, PromptContext, ProviderKind, Risk,
-    SessionSummary, SuggestedCommand, intent_to_actions, parse_intent, summarize_capture,
+    SearchIndex, SearchResult, SessionSnapshot, SessionSummary, SuggestedCommand, intent_to_actions, parse_intent,
+    summarize_capture,
 };
 use tmuxlive_client::{
     api::Client,
@@ -44,6 +45,12 @@ const BACKOFF: [u64; 5] = [1, 2, 4, 8, 15];
 const FONT_DEFAULT: f32 = 14.0;
 /// From this many servers on, the sidebar rail gets a filter.
 const FILTER_FROM: usize = 6;
+/// Panes captured per indexing run, at most: bounds the background work.
+const SEARCH_MAX_PANES: usize = 100;
+/// Pane capture lines indexed per pane.
+const SEARCH_CAPTURE_LINES: u32 = 100;
+/// Search results shown in the dialog.
+const SEARCH_LIMIT: usize = 10;
 
 const INSTALL_CMD: &str = "curl -fsSL https://tmuxlive.github.io/tmuxlive/install.sh | sh -s -- server";
 const TOKEN_CMD: &str = "cat ~/.config/tmuxlive/token";
@@ -147,6 +154,10 @@ enum Msg {
     Diagnosed {
         result: Result<SessionSummary, String>,
     },
+    /// Semantic search index finished building (background captures).
+    SearchIndexed {
+        result: Result<SearchIndex, String>,
+    },
     Live(LiveEvent),
 }
 
@@ -204,6 +215,14 @@ enum Dialog {
     Palette {
         query: String,
         selected: usize,
+    },
+    /// Semantic search over pane captures: `results` are cached for the
+    /// query in `searched` and recomputed when the query changes.
+    Search {
+        query: String,
+        searched: String,
+        selected: usize,
+        results: Vec<SearchResult>,
     },
     /// Natural-language command bar: plain words parsed into API
     /// actions, shown for confirmation before anything runs.
@@ -270,6 +289,12 @@ pub struct DesktopApp {
     diagnosis_busy: bool,
     /// Last diagnosis error, shown in the panel.
     diagnosis_error: Option<String>,
+    /// In-memory semantic search index (pane captures), rebuilt on demand.
+    search_index: Option<SearchIndex>,
+    /// A background indexing run is in progress.
+    search_indexing: bool,
+    /// Last indexing failure, shown in the search dialog.
+    search_error: Option<String>,
 }
 
 impl DesktopApp {
@@ -328,6 +353,9 @@ impl DesktopApp {
             diagnosis_open: false,
             diagnosis_busy: false,
             diagnosis_error: None,
+            search_index: None,
+            search_indexing: false,
+            search_error: None,
         };
         let list = app.cfg.servers.clone();
         for s in list {
@@ -648,6 +676,20 @@ impl DesktopApp {
                             self.diagnosis_error = None;
                         }
                         Err(e) => self.diagnosis_error = Some(e),
+                    }
+                }
+                Msg::SearchIndexed { result } => {
+                    self.search_indexing = false;
+                    match result {
+                        Ok(index) => {
+                            self.search_index = Some(index);
+                            self.search_error = None;
+                        }
+                        Err(e) => self.search_error = Some(e),
+                    }
+                    // The index changed: recompute the dialog's results on the next frame.
+                    if let Some(Dialog::Search { searched, .. }) = &mut self.dialog {
+                        searched.clear();
                     }
                 }
                 Msg::Live(ev) => self.on_live(ev),
@@ -1214,6 +1256,108 @@ impl DesktopApp {
         }
     }
 
+    // ---------- Semantic search ----------
+
+    /// Opens the search dialog and (re)builds its index in the background.
+    fn open_search(&mut self) {
+        if !self.cfg.ai.enabled {
+            return;
+        }
+        self.dialog = Some(Dialog::Search {
+            query: String::new(),
+            searched: String::new(),
+            selected: 0,
+            results: Vec::new(),
+        });
+        self.start_search_indexing();
+    }
+
+    /// Captures every pane of every online server (dead panes skipped, at
+    /// most `SEARCH_MAX_PANES`) and indexes the captures in memory with
+    /// the local keyword embedder. Captures run on the tokio runtime and
+    /// the index builds in `spawn_blocking`, so the egui thread never
+    /// blocks; the finished index comes back as a `Msg`. Snapshots are
+    /// redacted at construction, no provider is called, and nothing is
+    /// written to disk. A pane that cannot be captured is skipped.
+    fn start_search_indexing(&mut self) {
+        if !self.cfg.ai.enabled || self.search_indexing {
+            return;
+        }
+        let mut targets: Vec<(String, String, u32, String)> = Vec::new();
+        'outer: for v in &self.servers {
+            if !v.online() {
+                continue;
+            }
+            for s in &v.tree {
+                for w in &s.window_list {
+                    for p in &w.pane_list {
+                        if p.dead {
+                            continue;
+                        }
+                        targets.push((
+                            v.server.name.clone(),
+                            s.session.name.clone(),
+                            p.id,
+                            p.current_command.clone(),
+                        ));
+                        if targets.len() >= SEARCH_MAX_PANES {
+                            break 'outer;
+                        }
+                    }
+                }
+            }
+        }
+        let clients: Vec<(String, Client)> = self
+            .servers
+            .iter()
+            .filter(|v| v.online())
+            .filter_map(|v| v.client.clone().map(|c| (v.server.name.clone(), c)))
+            .collect();
+        self.search_indexing = true;
+        self.search_error = None;
+        self.spawn(async move {
+            let total = targets.len();
+            let mut snapshots = Vec::new();
+            for (server, session, pid, command) in targets {
+                let Some((_, client)) = clients.iter().find(|(n, _)| *n == server) else {
+                    continue;
+                };
+                if let Ok(text) = client.capture(pid, SEARCH_CAPTURE_LINES, false).await {
+                    snapshots.push(SessionSnapshot::new(server, session, pid, command, text));
+                }
+            }
+            if snapshots.is_empty() && total > 0 {
+                return Msg::SearchIndexed {
+                    result: Err(format!("could not capture any of {total} panes")),
+                };
+            }
+            let built = tokio::task::spawn_blocking(move || {
+                let mut index = SearchIndex::with_keyword_embedder();
+                for snap in snapshots {
+                    index.index_snapshot(snap);
+                }
+                index
+            })
+            .await;
+            Msg::SearchIndexed {
+                result: built.map_err(|e| format!("{e}")),
+            }
+        });
+    }
+
+    /// Session and window of a pane, for jumping to a search result.
+    fn pane_location(&self, server: &str, pid: u32) -> Option<(u32, u32)> {
+        let v = self.view(server)?;
+        for s in &v.tree {
+            for w in &s.window_list {
+                if w.pane_list.iter().any(|p| p.id == pid) {
+                    return Some((s.session.id, w.window.id));
+                }
+            }
+        }
+        None
+    }
+
     // ---------- Natural-language commands ----------
 
     /// What the command bar parsed from the user's words, ready to show
@@ -1580,6 +1724,9 @@ impl DesktopApp {
                 query: String::new(),
                 selected: 0,
             });
+        }
+        if hit(Key::F, cs) && self.cfg.ai.enabled {
+            self.open_search();
         }
         // natural-language command bar: only with AI enabled, and only
         // the local parser runs (nothing executes without confirmation)
@@ -2546,6 +2693,27 @@ impl DesktopApp {
     fn draw_dialog(&mut self, ctx: &egui::Context) {
         let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid)).collect();
         let palette_items = palette_items(&self.servers);
+        // The search runs synchronously here: a keyword search over the
+        // in-memory index (a few dozen snapshots at most), not a provider call.
+        if let Some(Dialog::Search {
+            query,
+            searched,
+            selected,
+            results,
+        }) = &mut self.dialog
+            && query != searched
+        {
+            *searched = query.clone();
+            *results = self
+                .search_index
+                .as_ref()
+                .map(|index| index.search(query, SEARCH_LIMIT))
+                .unwrap_or_default();
+            *selected = 0;
+        }
+        let search_indexing = self.search_indexing;
+        let search_indexed = self.search_index.as_ref().map_or(0, SearchIndex::len);
+        let search_error = self.search_error.clone();
         // the command bar parses live as the user types; computed here
         // because the dialog borrow below forbids calling `self` methods
         let nl_plan = match &self.dialog {
@@ -2562,6 +2730,8 @@ impl DesktopApp {
         let mut save_anyway = false;
         let mut ai_save = false;
         let mut open_pick: Option<(String, u32)> = None;
+        let mut open_search_pick: Option<(String, u32)> = None;
+        let mut search_reindex = false;
 
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22));
         egui::Modal::new(egui::Id::unique("tmuxlive-dialog"))
@@ -2840,6 +3010,98 @@ impl DesktopApp {
                             close = true;
                         }
                     }
+                    Dialog::Search {
+                        query,
+                        selected,
+                        results,
+                        ..
+                    } => {
+                        ui.heading(t!("search-title"));
+                        ui.add_space(8.0);
+                        let r = ui.add(
+                            egui::TextEdit::singleline(query)
+                                .hint_text(t!("search-hint"))
+                                .desired_width(f32::INFINITY),
+                        );
+                        r.request_focus();
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            if search_indexing {
+                                ui.spinner();
+                                ui.label(RichText::new(t!("search-indexing")).small().color(FAINT));
+                            } else if let Some(e) = &search_error {
+                                ui.label(RichText::new(e).small().color(theme::DOWN));
+                            } else {
+                                ui.label(
+                                    RichText::new(t!("search-indexed", n = search_indexed))
+                                        .small()
+                                        .color(MUTED),
+                                );
+                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui
+                                    .add_enabled(!search_indexing, egui::Button::new(t!("search-reindex")))
+                                    .clicked()
+                                {
+                                    search_reindex = true;
+                                }
+                            });
+                        });
+                        ui.add_space(6.0);
+                        if !search_indexing && search_error.is_none() {
+                            if query.trim().is_empty() {
+                                ui.label(RichText::new(t!("search-empty-query")).color(MUTED));
+                            } else if results.is_empty() {
+                                ui.label(RichText::new(t!("search-no-results")).color(MUTED));
+                            }
+                        }
+                        if down {
+                            *selected = (*selected + 1).min(results.len().saturating_sub(1));
+                        }
+                        if up {
+                            *selected = selected.saturating_sub(1);
+                        }
+                        *selected = (*selected).min(results.len().saturating_sub(1));
+                        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                            for (i, hit) in results.iter().enumerate() {
+                                let fill = if i == *selected {
+                                    theme::SELECTED
+                                } else {
+                                    egui::Color32::TRANSPARENT
+                                };
+                                let row = egui::Frame::new()
+                                    .fill(fill)
+                                    .corner_radius(egui::CornerRadius::same(5))
+                                    .inner_margin(egui::Margin::symmetric(6, 4))
+                                    .show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.label(
+                                            RichText::new(format!("{} · {}", hit.server, hit.session))
+                                                .strong()
+                                                .color(TEXT),
+                                        );
+                                        for line in hit.matching_lines.iter().take(2) {
+                                            ui.add(
+                                                egui::Label::new(RichText::new(line).small().color(MUTED)).truncate(),
+                                            );
+                                        }
+                                    })
+                                    .response
+                                    .interact(egui::Sense::click());
+                                if row.clicked() {
+                                    open_search_pick = Some((hit.server.clone(), hit.pane_id));
+                                }
+                            }
+                        });
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(t!("search-footer")).small().color(FAINT));
+                        if enter && let Some(hit) = results.get(*selected) {
+                            open_search_pick = Some((hit.server.clone(), hit.pane_id));
+                        }
+                        if esc {
+                            close = true;
+                        }
+                    }
                     Dialog::NlCommand { input, focus } => {
                         // the live parse of the text as typed, with the
                         // server/session checks (computed above)
@@ -3013,6 +3275,14 @@ impl DesktopApp {
                 }
             }
             self.focus_terminal = true;
+        } else if search_reindex {
+            self.start_search_indexing();
+        } else if let Some((srv, pid)) = open_search_pick {
+            self.dialog = None;
+            if let Some((sid, wid)) = self.pane_location(&srv, pid) {
+                self.open(&srv, sid, Some(wid), Some(pid));
+            }
+            self.focus_terminal = true;
         } else if let Some((srv, sid)) = open_pick {
             self.dialog = None;
             self.open(&srv, sid, None, None);
@@ -3087,6 +3357,7 @@ impl DesktopApp {
                                 t!("help-group-sessions"),
                                 vec![
                                     (shortcut("P"), t!("help-key-palette")),
+                                    (shortcut("F"), t!("help-key-search")),
                                     (shortcut("L"), t!("help-key-nl-command")),
                                     (shortcut("T"), t!("help-key-new-session")),
                                     (shortcut("R"), t!("help-key-rename")),
@@ -3275,6 +3546,13 @@ impl DesktopApp {
                     if self.diagnosis_open {
                         self.diagnose_active_pane();
                     }
+                }
+                if ui
+                    .add_enabled(self.cfg.ai.enabled, egui::Button::new(t!("search-toggle")))
+                    .on_hover_text(t!("search-toggle-tooltip"))
+                    .clicked()
+                {
+                    self.open_search();
                 }
                 if ui
                     .add_enabled(self.cfg.ai.enabled, egui::Button::new(t!("nl-toggle")))

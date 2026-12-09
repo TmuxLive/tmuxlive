@@ -15,8 +15,8 @@ use anyhow::Result;
 use eframe::egui::{self, FontId, Key, Modifiers, RichText};
 use tmuxlive_ai::{
     AiConfig, Alert, ApiAction, CopilotService, DiagnosisKind, LocalStubProvider, PromptContext, ProviderKind, Risk,
-    SessionSummary, SuggestedCommand, WatchRule, Watchdog, intent_to_actions, parse_intent, summarize_capture,
-    SearchIndex, SearchResult, SessionSnapshot,
+    SearchIndex, SearchResult, SessionSnapshot, SessionSummary, SuggestedCommand, WatchRule, Watchdog,
+    intent_to_actions, parse_intent, summarize_capture,
 };
 use tmuxlive_client::{
     api::Client,
@@ -170,7 +170,7 @@ enum Msg {
         /// Panes captured / captures that failed.
         captured: usize,
         failed: usize,
-  },
+    },
     /// Semantic search index finished building (background captures).
     SearchIndexed {
         result: Result<SearchIndex, String>,
@@ -775,8 +775,8 @@ impl DesktopApp {
                         }
                         self.watchdog_alerts
                             .sort_by(|a, b| b.last_seen.cmp(&a.last_seen).then(b.first_seen.cmp(&a.first_seen)));
-                  }
-              }
+                    }
+                }
                 Msg::SearchIndexed { result } => {
                     self.search_indexing = false;
                     match result {
@@ -1406,8 +1406,8 @@ impl DesktopApp {
             self.watchdog_next = Instant::now() + WATCHDOG_INTERVAL;
             return;
         }
-      self.watchdog_sweep_spawn(targets);
-  }
+        self.watchdog_sweep_spawn(targets);
+    }
     // ---------- Semantic search ----------
 
     /// Opens the search dialog and (re)builds its index in the background.
@@ -1465,11 +1465,16 @@ impl DesktopApp {
             .filter(|v| v.online())
             .filter_map(|v| v.client.clone().map(|c| (v.server.name.clone(), c)))
             .collect();
-      self.start_search_indexing_spawn(targets, clients);
-  }
-  
-  fn watchdog_sweep_spawn(&mut self, targets: Vec<(String, String, u32)>) {
-    let clients: Vec<(String, Client)> = self.servers.iter().filter(|v| v.online()).filter_map(|v| v.client.clone().map(|c| (v.server.name.clone(), c))).collect();
+        self.start_search_indexing_spawn(targets, clients);
+    }
+
+    fn watchdog_sweep_spawn(&mut self, targets: Vec<(String, String, u32)>) {
+        let clients: Vec<(String, Client)> = self
+            .servers
+            .iter()
+            .filter(|v| v.online())
+            .filter_map(|v| v.client.clone().map(|c| (v.server.name.clone(), c)))
+            .collect();
         let watchdog = self.watchdog.take().unwrap_or_else(Self::default_watchdog);
         self.watchdog_busy = true;
         self.watchdog_error = None;
@@ -1516,8 +1521,12 @@ impl DesktopApp {
         });
     }
 
-fn start_search_indexing_spawn(&mut self, targets: Vec<(String, String, u32, String)>, clients: Vec<(String, Client)>) {
-  self.search_indexing = true;
+    fn start_search_indexing_spawn(
+        &mut self,
+        targets: Vec<(String, String, u32, String)>,
+        clients: Vec<(String, Client)>,
+    ) {
+        self.search_indexing = true;
         self.search_error = None;
         self.spawn(async move {
             let total = targets.len();

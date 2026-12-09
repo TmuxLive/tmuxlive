@@ -15,8 +15,8 @@ use anyhow::Result;
 use eframe::egui::{self, FontId, Key, Modifiers, RichText};
 use tmuxlive_ai::{
     AiConfig, Alert, ApiAction, CopilotService, DiagnosisKind, LocalStubProvider, PromptContext, ProviderKind, Risk,
-    SessionSummary, SuggestedCommand, WatchRule, Watchdog, intent_to_actions, parse_intent, summarize_capture,
-    SearchIndex, SearchResult, SessionSnapshot,
+    SearchIndex, SearchResult, SessionSnapshot, SessionSummary, SuggestedCommand, WatchRule, Watchdog,
+    intent_to_actions, parse_intent, summarize_capture,
 };
 use tmuxlive_client::{
     api::Client,
@@ -170,7 +170,7 @@ enum Msg {
         /// Panes captured / captures that failed.
         captured: usize,
         failed: usize,
-  },
+    },
     /// Semantic search index finished building (background captures).
     SearchIndexed {
         result: Result<SearchIndex, String>,
@@ -467,11 +467,15 @@ impl DesktopApp {
     }
 
     fn view(&self, name: &str) -> Option<&ServerView> {
-        self.servers.iter().find(|v| v.server.name == name)
+        self
+            .servers
+            .iter()().find(|v| v.server.name == name)
     }
 
     fn view_mut(&mut self, name: &str) -> Option<&mut ServerView> {
-        self.servers.iter_mut().find(|v| v.server.name == name)
+        self
+            .servers
+            .iter()_mut().find(|v| v.server.name == name)
     }
 
     fn client(&self, name: &str) -> Option<Client> {
@@ -492,7 +496,9 @@ impl DesktopApp {
                     .clone()
                     .filter(|d| self.view(d).is_some_and(ServerView::online))
             })
-            .or_else(|| self.servers.iter().find(|v| v.online()).map(|v| v.server.name.clone()))
+            .or_else(|| self
+            .servers
+            .iter()().find(|v| v.online()).map(|v| v.server.name.clone()))
     }
 
     fn save_config(&mut self) -> bool {
@@ -638,7 +644,9 @@ impl DesktopApp {
                         Ok(()) => {
                             v.conn = Conn::Online;
                             v.last = None; // fetch the tree now
-                            let ids: Vec<u64> = self.tabs.iter().filter(|t| t.server == server).map(|t| t.id).collect();
+                            let ids: Vec<u64> = self.tabs.iter()
+            .filter(|t| t.server == server).map(|t| t.id)
+            .collect();
                             for id in ids {
                                 self.reconnect_now(id);
                             }
@@ -663,7 +671,8 @@ impl DesktopApp {
                             v.tree = tree;
                             // tab names follow the tree (new or renamed session)
                             let names: Vec<(u32, String)> =
-                                v.tree.iter().map(|s| (s.session.id, s.session.name.clone())).collect();
+                                v.tree.iter().map(|s| (s.session.id, s.session.name.clone()))
+            .collect();
                             for tab in self.tabs.iter_mut().filter(|t| t.server == server) {
                                 if let Some((_, n)) = names.iter().find(|(id, _)| *id == tab.sid) {
                                     tab.name.clone_from(n);
@@ -772,10 +781,10 @@ impl DesktopApp {
                                 });
                                 self.watchdog_unseen += 1;
                             }
-                        }
+                          }
                         self.watchdog_alerts
                             .sort_by(|a, b| b.last_seen.cmp(&a.last_seen).then(b.first_seen.cmp(&a.first_seen)));
-                  }
+                    }
               }
                 Msg::SearchIndexed { result } => {
                     self.search_indexing = false;
@@ -1406,8 +1415,8 @@ impl DesktopApp {
             self.watchdog_next = Instant::now() + WATCHDOG_INTERVAL;
             return;
         }
-      self.watchdog_sweep_spawn(targets);
-  }
+        self.watchdog_sweep_spawn(targets);
+    }
     // ---------- Semantic search ----------
 
     /// Opens the search dialog and (re)builds its index in the background.
@@ -1465,11 +1474,16 @@ impl DesktopApp {
             .filter(|v| v.online())
             .filter_map(|v| v.client.clone().map(|c| (v.server.name.clone(), c)))
             .collect();
-      self.start_search_indexing_spawn(targets, clients);
-  }
+        self.start_search_indexing_spawn(targets, clients);
+    }
   
-  fn watchdog_sweep_spawn(&mut self, targets: Vec<(String, String, u32)>) {
-    let clients: Vec<(String, Client)> = self.servers.iter().filter(|v| v.online()).filter_map(|v| v.client.clone().map(|c| (v.server.name.clone(), c))).collect();
+    fn watchdog_sweep_spawn(&mut self, targets: Vec<(String, String, u32)>) {
+        let clients: Vec<(String, Client)> = self
+            .servers
+            .iter()
+            .filter(|v| v.online())
+            .filter_map(|v| v.client.clone().map(|c| (v.server.name.clone(), c)))
+            .collect();
         let watchdog = self.watchdog.take().unwrap_or_else(Self::default_watchdog);
         self.watchdog_busy = true;
         self.watchdog_error = None;
@@ -1516,8 +1530,12 @@ impl DesktopApp {
         });
     }
 
-fn start_search_indexing_spawn(&mut self, targets: Vec<(String, String, u32, String)>, clients: Vec<(String, Client)>) {
-  self.search_indexing = true;
+    fn start_search_indexing_spawn(
+        &mut self,
+        targets: Vec<(String, String, u32, String)>,
+        clients: Vec<(String, Client)>,
+    ) {
+        self.search_indexing = true;
         self.search_error = None;
         self.spawn(async move {
             let total = targets.len();
@@ -1603,7 +1621,8 @@ fn start_search_indexing_spawn(&mut self, targets: Vec<(String, String, u32, Str
                 }
             }
         }
-        let lines = actions.iter().map(nl_action_line).collect();
+        let lines = actions.iter().map(nl_action_line)
+            .collect();
         NlPlan {
             actions,
             lines,
@@ -1745,7 +1764,9 @@ fn start_search_indexing_spawn(&mut self, targets: Vec<(String, String, u32, Str
             return;
         }
         self.servers.retain(|v| v.server.name != name);
-        let ids: Vec<u64> = self.tabs.iter().filter(|t| t.server == name).map(|t| t.id).collect();
+        let ids: Vec<u64> = self.tabs.iter()
+            .filter(|t| t.server == name).map(|t| t.id)
+            .collect();
         for id in ids {
             self.close_tab(id);
         }
@@ -2051,7 +2072,8 @@ fn start_search_indexing_spawn(&mut self, targets: Vec<(String, String, u32, Str
         ui.add_space(4.0);
 
         let active = self.active_tab().map(|t| (t.server.clone(), t.sid));
-        let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid)).collect();
+        let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid))
+            .collect();
         let filter = self.filter.trim().to_lowercase();
 
         ui.ctx()
@@ -2895,7 +2917,8 @@ fn start_search_indexing_spawn(&mut self, targets: Vec<(String, String, u32, Str
     // ---------- Dialogs ----------
 
     fn draw_dialog(&mut self, ctx: &egui::Context) {
-        let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid)).collect();
+        let open_tabs: HashSet<(String, u32)> = self.tabs.iter().map(|t| (t.server.clone(), t.sid))
+            .collect();
         let palette_items = palette_items(&self.servers);
         let watchdog_alerts = self.watchdog_alerts.clone();
         let watchdog_busy = self.watchdog_busy;
@@ -3793,7 +3816,10 @@ fn start_search_indexing_spawn(&mut self, targets: Vec<(String, String, u32, Str
                 };
                 ui.label(RichText::new(text).color(link_tone(link)));
             } else if !self.servers.is_empty() {
-                let online = self.servers.iter().filter(|v| v.online()).count();
+                let online = self
+            .servers
+            .iter()
+            .filter(|v| v.online()).count();
                 ui.label(RichText::new(t!("status-servers", online = online, total = self.servers.len())).color(MUTED));
             }
             // notices with "Reopen" stay twice as long

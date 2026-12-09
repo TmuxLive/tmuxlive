@@ -1467,6 +1467,7 @@ impl DesktopApp {
             .collect();
         self.start_search_indexing_spawn(targets, clients);
     }
+    
     fn watchdog_sweep_spawn(&mut self, targets: Vec<(String, String, u32)>) {
         let clients: Vec<(String, Client)> = self
             .servers

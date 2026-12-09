@@ -772,7 +772,7 @@ impl DesktopApp {
                                 });
                                 self.watchdog_unseen += 1;
                             }
-                    }
+                        }
                         self.watchdog_alerts
                             .sort_by(|a, b| b.last_seen.cmp(&a.last_seen).then(b.first_seen.cmp(&a.first_seen)));
                     }
@@ -1467,7 +1467,7 @@ impl DesktopApp {
             .collect();
         self.start_search_indexing_spawn(targets, clients);
     }
-    
+
     fn watchdog_sweep_spawn(&mut self, targets: Vec<(String, String, u32)>) {
         let clients: Vec<(String, Client)> = self
             .servers

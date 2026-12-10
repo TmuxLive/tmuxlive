@@ -7,16 +7,17 @@
 use std::{
     collections::HashSet,
     future::Future,
-    sync::{Arc, mpsc},
+    sync::mpsc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::Result;
 use eframe::egui::{self, FontId, Key, Modifiers, RichText};
 use tmuxlive_ai::{
-    AiConfig, Alert, ApiAction, CopilotService, DiagnosisKind, LocalStubProvider, PromptContext, ProviderKind, Risk,
-    SearchIndex, SearchResult, SessionSnapshot, SessionSummary, SuggestedCommand, WatchRule, Watchdog,
-    intent_to_actions, parse_intent, summarize_capture,
+    AiConfig, Alert, AnthropicProvider, ApiAction, CopilotService, DiagnosisKind, DiagnosisService,
+    OpenAiCompatibleProvider, PromptContext, ProviderKind, Risk, SearchIndex, SearchResult, SessionSnapshot,
+    SessionSummary, SuggestedCommand, WatchRule, Watchdog, delete_api_key, get_api_key, has_api_key, intent_to_actions,
+    parse_intent, provider_for, set_api_key, summarize_capture,
 };
 use tmuxlive_client::{
     api::Client,
@@ -158,9 +159,16 @@ enum Msg {
     CopilotSuggest {
         result: Result<SuggestedCommand, String>,
     },
-    /// Diagnosis of the active pane (local pattern detectors, no provider).
+    /// Diagnosis of the active pane (local pattern detectors, plus
+    /// provider prose in `explanation` when a remote provider is set).
     Diagnosed {
         result: Result<SessionSummary, String>,
+        explanation: Option<Result<String, String>>,
+    },
+    /// Model list fetched from a provider's API (`GET /models`) for the
+    /// AI settings dialog.
+    ModelsFetched {
+        result: Result<Vec<String>, String>,
     },
     /// Watchdog sweep finished: the watchdog (with its updated events)
     /// comes back with the alerts raised by this sweep.
@@ -195,6 +203,56 @@ enum Action {
     KillWindow(u32),
     KillPane(u32),
     RemoveServer,
+}
+
+/// Provider choice in the AI settings dialog (the vendor; the endpoint
+/// lives in the dialog's `endpoint` field, the key in the keyring).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ProviderChoice {
+    Local,
+    Ollama,
+    OpenAi,
+    Anthropic,
+}
+
+impl ProviderChoice {
+    fn from_kind(kind: &ProviderKind) -> Self {
+        match kind {
+            ProviderKind::LocalStub => Self::Local,
+            ProviderKind::Ollama { .. } => Self::Ollama,
+            ProviderKind::OpenAI { .. } | ProviderKind::External { .. } => Self::OpenAi,
+            ProviderKind::Anthropic { .. } => Self::Anthropic,
+        }
+    }
+
+    fn to_kind(self, endpoint: String) -> ProviderKind {
+        match self {
+            Self::Local => ProviderKind::LocalStub,
+            Self::Ollama => ProviderKind::Ollama { endpoint },
+            Self::OpenAi => ProviderKind::OpenAI { endpoint },
+            Self::Anthropic => ProviderKind::Anthropic { endpoint },
+        }
+    }
+
+    /// Default endpoint URL for this vendor (empty for local).
+    fn default_endpoint(&self) -> &'static str {
+        match self {
+            Self::Local => "",
+            Self::Ollama => "http://localhost:11434/v1",
+            Self::OpenAi => "https://api.openai.com/v1",
+            Self::Anthropic => "https://api.anthropic.com/v1",
+        }
+    }
+
+    /// Keyring/env key id for this vendor, if it takes a key.
+    fn key_id(&self) -> Option<&'static str> {
+        match self {
+            Self::Local => None,
+            Self::Ollama => Some("ollama"),
+            Self::OpenAi => Some("openai"),
+            Self::Anthropic => Some("anthropic"),
+        }
+    }
 }
 
 enum Dialog {
@@ -248,11 +306,19 @@ enum Dialog {
         focus: bool,
     },
     /// AI settings: a working copy of `Config::ai`, saved on Save.
+    /// The API key is typed here but saved to the system keyring, never
+    /// to the config file; `models` holds the last fetched model list.
     AiSettings {
         enabled: bool,
-        external: bool,
+        choice: ProviderChoice,
         endpoint: String,
+        api_key: String,
+        api_key_saved: bool,
         model: String,
+        models: Vec<String>,
+        models_fetching: bool,
+        models_error: Option<String>,
+        models_fetched_once: bool,
         redact: bool,
         max_capture: String,
     },
@@ -317,6 +383,9 @@ pub struct DesktopApp {
     ai_error: Option<String>,
     /// Last diagnosis of the active pane, shown in the diagnosis panel.
     diagnosis: Option<SessionSummary>,
+    /// Provider prose for the last diagnosis, when a remote provider is
+    /// configured (`None` for local-only diagnosis).
+    diagnosis_explanation: Option<Result<String, String>>,
     /// Whether the diagnosis panel is shown.
     diagnosis_open: bool,
     /// A diagnosis is running (capture in flight).
@@ -397,6 +466,7 @@ impl DesktopApp {
             ai_panel_open: false,
             ai_error: None,
             diagnosis: None,
+            diagnosis_explanation: None,
             diagnosis_open: false,
             diagnosis_busy: false,
             diagnosis_error: None,
@@ -726,14 +796,33 @@ impl DesktopApp {
                         Err(e) => self.ai_error = Some(e),
                     }
                 }
-                Msg::Diagnosed { result } => {
+                Msg::Diagnosed { result, explanation } => {
                     self.diagnosis_busy = false;
+                    self.diagnosis_explanation = explanation;
                     match result {
                         Ok(summary) => {
                             self.diagnosis = Some(summary);
                             self.diagnosis_error = None;
                         }
                         Err(e) => self.diagnosis_error = Some(e),
+                    }
+                }
+                Msg::ModelsFetched { result } => {
+                    if let Some(Dialog::AiSettings {
+                        models,
+                        models_fetching,
+                        models_error,
+                        ..
+                    }) = &mut self.dialog
+                    {
+                        *models_fetching = false;
+                        match result {
+                            Ok(list) => {
+                                *models = list;
+                                *models_error = None;
+                            }
+                            Err(e) => *models_error = Some(e),
+                        }
                     }
                 }
                 Msg::WatchdogChecked {
@@ -1133,14 +1222,17 @@ impl DesktopApp {
             self.ai_error = Some(t!("copilot-need-goal"));
             return;
         }
-        // `tmuxlive-ai` has no external provider implementation yet; the
-        // endpoint stored in the settings is kept for when one exists.
-        if matches!(self.cfg.ai.provider, ProviderKind::External { .. }) {
-            self.ai_error = Some(t!("copilot-external-unimplemented"));
-            return;
-        }
         let session = self.active_tab().map(|t| t.name.clone()).unwrap_or_default();
         let config = self.cfg.ai.clone();
+        // Remote providers need an API key (except Ollama); a missing key
+        // is reported in the panel instead of calling anything.
+        let provider = match provider_for(&config) {
+            Ok(provider) => provider,
+            Err(e) => {
+                self.ai_error = Some(format!("{e}"));
+                return;
+            }
+        };
         self.ai_panel.ask(&question);
         self.ai_error = None;
         self.spawn(async move {
@@ -1151,7 +1243,7 @@ impl DesktopApp {
             };
             let result = match client.capture(pid, 200, false).await {
                 Ok(capture) => {
-                    let svc = CopilotService::new(config, Arc::new(LocalStubProvider));
+                    let svc = CopilotService::new(config, provider);
                     match tokio::task::spawn_blocking(move || {
                         if suggest {
                             svc.suggest_command(&context, &capture, &question)
@@ -1179,6 +1271,64 @@ impl DesktopApp {
                         Msg::CopilotExplain { result: Err(e) }
                     }
                 }
+            }
+        });
+    }
+
+    /// Fetch the model list for the provider chosen in the AI settings
+    /// dialog (`GET /models`). The HTTP call runs in `spawn_blocking`,
+    /// so the egui thread never blocks; the list comes back as
+    /// `Msg::ModelsFetched`. A typed (not yet saved) key wins over the
+    /// saved one, so the list can be fetched before saving.
+    fn fetch_ai_models(&mut self, kind: ProviderKind, typed_key: String) {
+        use tmuxlive_ai::AiProvider;
+        if let Some(Dialog::AiSettings {
+            models_fetching,
+            models_error,
+            ..
+        }) = &mut self.dialog
+        {
+            *models_fetching = true;
+            *models_error = None;
+        } else {
+            return;
+        }
+        let key = if typed_key.trim().is_empty() {
+            kind.key_id().and_then(get_api_key)
+        } else {
+            Some(typed_key.trim().to_string())
+        };
+        self.spawn(async move {
+            let result = tokio::task::spawn_blocking(move || {
+                let provider: Box<dyn AiProvider> = match &kind {
+                    ProviderKind::LocalStub => {
+                        return Err("model listing is not supported by local-stub".to_string());
+                    }
+                    ProviderKind::Ollama { endpoint } => {
+                        Box::new(OpenAiCompatibleProvider::new("ollama", endpoint, key, None))
+                    }
+                    ProviderKind::OpenAI { endpoint } | ProviderKind::External { endpoint } => {
+                        let Some(key) = key else {
+                            return Err("API key missing. Add it in AI settings.".to_string());
+                        };
+                        Box::new(OpenAiCompatibleProvider::new("openai", endpoint, Some(key), None))
+                    }
+                    ProviderKind::Anthropic { endpoint } => {
+                        let Some(key) = key else {
+                            return Err("API key missing. Add it in AI settings.".to_string());
+                        };
+                        Box::new(AnthropicProvider::new(endpoint, key, None))
+                    }
+                };
+                provider.list_models().map_err(|e| format!("{e}"))
+            })
+            .await;
+            match result {
+                Ok(Ok(list)) => Msg::ModelsFetched { result: Ok(list) },
+                Ok(Err(e)) => Msg::ModelsFetched { result: Err(e) },
+                Err(e) => Msg::ModelsFetched {
+                    result: Err(format!("{e}")),
+                },
             }
         });
     }
@@ -1262,8 +1412,10 @@ impl DesktopApp {
 
     /// Diagnose the active pane: capture it on the tokio runtime, then run
     /// the local pattern detectors (`summarize_capture`) in `spawn_blocking`,
-    /// so the egui thread never blocks. No provider is called; the result
-    /// comes back as a `Msg`.
+    /// so the egui thread never blocks. When a remote provider is
+    /// configured, the same step also asks it for prose
+    /// (`DiagnosisService::explain`); the local summary is shown even if
+    /// the provider call fails. The result comes back as a `Msg`.
     fn diagnose_active_pane(&mut self) {
         if !self.cfg.ai.enabled {
             return;
@@ -1275,8 +1427,10 @@ impl DesktopApp {
             return;
         };
         let session = self.active_tab().map(|t| t.name.clone()).unwrap_or_default();
+        let config = self.cfg.ai.clone();
         self.diagnosis_busy = true;
         self.diagnosis_error = None;
+        self.diagnosis_explanation = None;
         self.spawn(async move {
             let context = PromptContext {
                 server: Some(server),
@@ -1284,14 +1438,38 @@ impl DesktopApp {
                 pane_command: Some(pane_command),
             };
             match client.capture(pid, 200, false).await {
-                Ok(capture) => match tokio::task::spawn_blocking(move || summarize_capture(&context, &capture)).await {
-                    Ok(summary) => Msg::Diagnosed { result: Ok(summary) },
-                    Err(e) => Msg::Diagnosed {
-                        result: Err(format!("{e}")),
-                    },
-                },
+                Ok(capture) => {
+                    let explain = config.provider.is_remote();
+                    match tokio::task::spawn_blocking(move || {
+                        let summary = summarize_capture(&context, &capture);
+                        let explanation = if explain {
+                            match provider_for(&config) {
+                                Ok(provider) => {
+                                    let svc = DiagnosisService::new(config, provider);
+                                    Some(svc.explain(&context, &capture).map_err(|e| format!("{e}")))
+                                }
+                                Err(e) => Some(Err(format!("{e}"))),
+                            }
+                        } else {
+                            None
+                        };
+                        (summary, explanation)
+                    })
+                    .await
+                    {
+                        Ok((summary, explanation)) => Msg::Diagnosed {
+                            result: Ok(summary),
+                            explanation,
+                        },
+                        Err(e) => Msg::Diagnosed {
+                            result: Err(format!("{e}")),
+                            explanation: None,
+                        },
+                    }
+                }
                 Err(e) => Msg::Diagnosed {
                     result: Err(format!("{e:#}")),
+                    explanation: None,
                 },
             }
         });
@@ -1352,6 +1530,15 @@ impl DesktopApp {
             ui.separator();
             ui.label(RichText::new(t!("diagnosis-next-step")).strong());
             ui.label(RichText::new(next).small().color(TEXT));
+        }
+        if let Some(explanation) = &self.diagnosis_explanation {
+            ui.add_space(8.0);
+            ui.separator();
+            ui.label(RichText::new(t!("diagnosis-explanation")).strong());
+            match explanation {
+                Ok(prose) => ui.label(RichText::new(prose).small().color(TEXT)),
+                Err(e) => ui.label(RichText::new(e).small().color(theme::DOWN)),
+            };
         }
     }
 
@@ -2945,6 +3132,10 @@ impl DesktopApp {
         let mut test = false;
         let mut save_anyway = false;
         let mut ai_save = false;
+        // Deferred AI settings actions: the dialog borrow below forbids
+        // calling `self` methods while drawing, so these run afterwards.
+        let mut fetch_models = false;
+        let mut clear_api_key = false;
         let mut open_pick: Option<(String, u32)> = None;
         let mut watchdog_open: Option<(String, String)> = None;
         let mut watchdog_dismiss: Option<usize> = None;
@@ -3403,9 +3594,15 @@ impl DesktopApp {
                     }
                     Dialog::AiSettings {
                         enabled,
-                        external,
+                        choice,
                         endpoint,
+                        api_key,
+                        api_key_saved,
                         model,
+                        models,
+                        models_fetching,
+                        models_error,
+                        models_fetched_once,
                         redact,
                         max_capture,
                     } => {
@@ -3417,24 +3614,110 @@ impl DesktopApp {
                         ui.add_space(8.0);
                         ui.add_enabled_ui(*enabled, |ui| {
                             ui.label(t!("ai-provider"));
+                            // Switching vendor resets the endpoint to that
+                            // vendor's default; the user can edit it after.
                             ui.horizontal(|ui| {
-                                ui.radio_value(external, false, t!("ai-provider-local"));
-                                ui.radio_value(external, true, t!("ai-provider-external"));
+                                if ui
+                                    .radio_value(choice, ProviderChoice::Local, t!("ai-provider-local"))
+                                    .clicked()
+                                {
+                                    *endpoint = String::new();
+                                }
+                                if ui
+                                    .radio_value(choice, ProviderChoice::Ollama, t!("ai-provider-ollama"))
+                                    .clicked()
+                                {
+                                    *endpoint = ProviderChoice::Ollama.default_endpoint().to_string();
+                                }
+                                if ui
+                                    .radio_value(choice, ProviderChoice::OpenAi, t!("ai-provider-openai"))
+                                    .clicked()
+                                {
+                                    *endpoint = ProviderChoice::OpenAi.default_endpoint().to_string();
+                                }
+                                if ui
+                                    .radio_value(choice, ProviderChoice::Anthropic, t!("ai-provider-anthropic"))
+                                    .clicked()
+                                {
+                                    *endpoint = ProviderChoice::Anthropic.default_endpoint().to_string();
+                                }
                             });
-                            if *external {
+                            if *choice != ProviderChoice::Local {
                                 ui.label(t!("ai-endpoint"));
                                 ui.add(
                                     egui::TextEdit::singleline(endpoint)
                                         .hint_text(t!("ai-endpoint-hint"))
                                         .desired_width(f32::INFINITY),
                                 );
+                                ui.label(t!("ai-api-key"));
+                                ui.horizontal(|ui| {
+                                    ui.add(
+                                        egui::TextEdit::singleline(api_key)
+                                            .password(true)
+                                            .hint_text(t!("ai-api-key-hint"))
+                                            .desired_width(220.0),
+                                    );
+                                    if *api_key_saved {
+                                        ui.label(RichText::new(t!("ai-api-key-saved")).small().color(MUTED));
+                                        if ui.button(t!("ai-api-key-clear")).clicked() {
+                                            clear_api_key = true;
+                                        }
+                                    }
+                                });
+                                ui.horizontal(|ui| {
+                                    let can_fetch = !*models_fetching
+                                        && (*choice == ProviderChoice::Ollama
+                                            || !api_key.trim().is_empty()
+                                            || *api_key_saved);
+                                    if ui
+                                        .add_enabled(can_fetch, egui::Button::new(t!("ai-fetch-models")))
+                                        .clicked()
+                                    {
+                                        fetch_models = true;
+                                    }
+                                    if *models_fetching {
+                                        ui.spinner();
+                                        ui.label(RichText::new(t!("ai-models-fetching")).small().color(FAINT));
+                                    } else if let Some(e) = models_error {
+                                        ui.label(RichText::new(e.as_str()).small().color(theme::DOWN));
+                                    }
+                                });
+                                // Fetch once on open when a key is already
+                                // available, so the dropdown is populated.
+                                if !*models_fetched_once
+                                    && (*choice == ProviderChoice::Ollama
+                                        || !api_key.trim().is_empty()
+                                        || *api_key_saved)
+                                {
+                                    *models_fetched_once = true;
+                                    fetch_models = true;
+                                }
                             }
                             ui.label(t!("ai-model"));
-                            ui.add(
-                                egui::TextEdit::singleline(model)
-                                    .hint_text(t!("ai-model-hint"))
-                                    .desired_width(f32::INFINITY),
-                            );
+                            if models.is_empty() {
+                                ui.add(
+                                    egui::TextEdit::singleline(model)
+                                        .hint_text(t!("ai-model-hint"))
+                                        .desired_width(f32::INFINITY),
+                                );
+                            } else {
+                                egui::ComboBox::from_label(t!("ai-model-select"))
+                                    .selected_text(if model.is_empty() {
+                                        t!("ai-model-select")
+                                    } else {
+                                        model.clone()
+                                    })
+                                    .show_ui(ui, |ui| {
+                                        for m in models.iter() {
+                                            ui.selectable_value(model, m.clone(), m.as_str());
+                                        }
+                                    });
+                                ui.add(
+                                    egui::TextEdit::singleline(model)
+                                        .hint_text(t!("ai-model-hint"))
+                                        .desired_width(f32::INFINITY),
+                                );
+                            }
                             ui.checkbox(redact, t!("ai-redact"));
                             ui.label(RichText::new(t!("ai-redact-help")).small().color(FAINT));
                             ui.label(t!("ai-max-capture"));
@@ -3537,21 +3820,38 @@ impl DesktopApp {
                 self.save_server(s);
             }
         } else if ai_save {
-            if let Some(Dialog::AiSettings {
+            // Save a typed API key to the keyring first. A failure keeps
+            // the dialog open so the key is not silently dropped; the key
+            // itself never reaches the config file or a log.
+            let key_error = match &self.dialog {
+                Some(Dialog::AiSettings { choice, api_key, .. }) => match (choice.key_id(), api_key.trim()) {
+                    (Some(key_id), key) if !key.is_empty() => set_api_key(key_id, key).err(),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(e) = key_error {
+                self.fail(t!("ai-key-save-failed"), Some(e));
+            } else if let Some(Dialog::AiSettings {
                 enabled,
-                external,
+                choice,
                 endpoint,
                 model,
                 redact,
                 max_capture,
+                ..
             }) = self.dialog.take()
             {
-                let provider = if external {
-                    ProviderKind::External {
-                        endpoint: endpoint.trim().to_string(),
-                    }
-                } else {
+                let endpoint = endpoint.trim().to_string();
+                let provider = if choice == ProviderChoice::Local {
                     ProviderKind::LocalStub
+                } else {
+                    let endpoint = if endpoint.is_empty() {
+                        choice.default_endpoint().to_string()
+                    } else {
+                        endpoint
+                    };
+                    choice.to_kind(endpoint)
                 };
                 let model = model.trim().to_string();
                 let max_capture = max_capture.trim().parse::<usize>().unwrap_or_default();
@@ -3618,6 +3918,36 @@ impl DesktopApp {
         } else if close {
             self.dialog = None;
             self.focus_terminal = true;
+        }
+        // Deferred AI settings actions (requested while drawing).
+        if clear_api_key
+            && let Some(Dialog::AiSettings {
+                choice,
+                api_key,
+                api_key_saved,
+                ..
+            }) = &mut self.dialog
+            && let Some(key_id) = choice.key_id()
+        {
+            match delete_api_key(key_id) {
+                Ok(()) => {
+                    *api_key_saved = false;
+                    api_key.clear();
+                    self.ok(t!("ai-api-key-cleared"));
+                }
+                Err(e) => self.fail(t!("ai-key-save-failed"), Some(e)),
+            }
+        }
+        if fetch_models
+            && let Some(Dialog::AiSettings {
+                choice,
+                endpoint,
+                api_key,
+                ..
+            }) = &self.dialog
+        {
+            let kind = choice.to_kind(endpoint.clone());
+            self.fetch_ai_models(kind, api_key.clone());
         }
     }
 
@@ -3979,17 +4309,24 @@ fn diagnosis_kind_title(kind: DiagnosisKind) -> String {
     }
 }
 
-/// AI settings dialog prefilled from the saved config.
+/// AI settings dialog prefilled from the saved config. The API key is
+/// never read into the dialog text (it lives in the keyring); only
+/// whether one is saved is shown.
 fn ai_settings_dialog(ai: &AiConfig) -> Dialog {
-    let (external, endpoint) = match &ai.provider {
-        ProviderKind::External { endpoint } => (true, endpoint.clone()),
-        ProviderKind::LocalStub => (false, String::new()),
-    };
+    let choice = ProviderChoice::from_kind(&ai.provider);
+    let endpoint = ai.provider.endpoint().unwrap_or("").to_string();
+    let api_key_saved = ai.provider.key_id().map(has_api_key).unwrap_or(false);
     Dialog::AiSettings {
         enabled: ai.enabled,
-        external,
+        choice,
         endpoint,
+        api_key: String::new(),
+        api_key_saved,
         model: ai.model.clone().unwrap_or_default(),
+        models: Vec::new(),
+        models_fetching: false,
+        models_error: None,
+        models_fetched_once: false,
         redact: ai.redact,
         max_capture: ai.max_capture_chars.to_string(),
     }
